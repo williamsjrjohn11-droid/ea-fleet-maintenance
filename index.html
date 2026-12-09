@@ -650,7 +650,7 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
   <div id="panel-compliance" class="panel">
     <div class="card" id="compliance-form-card">
       <div class="card-title">Compliance — Licenses, Registration &amp; Insurance</div>
-      <p class="compliance-note">Anything with a hard due date that isn't a mechanical service — a driver's CDL or medical card, a truck's registration or insurance renewal, an annual DOT inspection sticker, or anything else you type in. Shows up on the Dashboard and the alert banner the same way an overdue oil change does. Email reminders go out automatically at 30, 15 and 5 days before each due date (set the address under <strong>Email Reminders</strong> below).</p>
+      <p class="compliance-note">Anything with a hard due date that isn't a mechanical service — a driver's CDL or medical card, a truck's registration or insurance renewal, an annual DOT inspection sticker, company filings like UCR and 2290, or anything else you type in. Shows up on the Dashboard and the alert banner the same way an overdue oil change does. Email reminders go out automatically before each due date — 30, 15 and 5 days ahead, or 90 and 60 days too if you pick Early (set the address under <strong>Email Reminders</strong> below).</p>
 
       <div id="compliance-edit-banner" class="compliance-edit-banner">
         <span id="compliance-edit-label">✏️ Editing</span>
@@ -663,12 +663,17 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
           <select id="compliance-subject-type" class="field-input">
             <option value="truck">Truck</option>
             <option value="driver">Driver</option>
+            <option value="company">Company</option>
           </select>
         </div>
         <div class="field-group">
           <label class="field-label" id="compliance-subject-name-label">Truck</label>
           <select id="compliance-subject-name" class="field-input"></select>
         </div>
+      </div>
+      <div class="field-group" id="compliance-subject-custom-wrap" style="display:none;">
+        <label class="field-label">Company Name</label>
+        <input type="text" id="compliance-subject-custom" class="field-input" placeholder="e.g. Star Hall" maxlength="80">
       </div>
       <div class="field-row">
         <div class="field-group">
@@ -697,9 +702,17 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
           </select>
         </div>
         <div class="field-group">
-          <label class="field-label">Notes</label>
-          <input type="text" id="compliance-notes" class="field-input" placeholder="Policy #, carrier name, etc. (optional)">
+          <label class="field-label">Email Reminders</label>
+          <select id="compliance-reminder-plan" class="field-input">
+            <option value="">Standard</option>
+            <option value="early">Early</option>
+          </select>
         </div>
+      </div>
+      <div style="font-size:12px;color:var(--text3);margin:-6px 0 14px;">Email reminders — <strong>Standard</strong>: 30, 15 and 5 days before the due date. <strong>Early</strong>: 90, 60, 30, 15 and 5 days before (good for yearly filings).</div>
+      <div class="field-group">
+        <label class="field-label">Notes</label>
+        <input type="text" id="compliance-notes" class="field-input" placeholder="Policy #, carrier name, etc. (optional)">
       </div>
       <div class="field-group">
         <label class="field-label" id="compliance-doc-label">Attach Document (optional)</label>
@@ -712,6 +725,11 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
     <div class="card">
       <div class="card-title">Tracked Items</div>
       <div id="compliance-reminder-summary" class="compliance-note"></div>
+      <div id="compliance-filings-box" class="compliance-composer" style="display:none;border-color:var(--border2);">
+        <div style="font-size:13px;color:var(--text2);line-height:1.5;margin-bottom:10px;"><strong>Federal filings:</strong> add reminders for <strong>UCR</strong> (Dec 31), <strong>BOC-3</strong> (quarterly check), <strong>IRP registration</strong> (Dec 31) and <strong>Form 2290</strong> (Aug 31) in one tap. They repeat every year and use the Early email schedule, so you hear about them about 3 months ahead.</div>
+        <button type="button" class="btn btn-green" id="compliance-seed-btn">➕ Add UCR, BOC-3, IRP &amp; 2290 reminders</button>
+        <div id="compliance-seed-status" style="font-size:13px;color:var(--text2);margin-top:8px;"></div>
+      </div>
       <div id="compliance-select-bar" style="display:none;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
         <button type="button" class="btn btn-sm" id="compliance-select-due-btn">☑ Select all due soon &amp; overdue</button>
         <button type="button" class="btn btn-sm" id="compliance-select-clear-btn">Clear selection</button>
@@ -2339,8 +2357,11 @@ function buildSmsHrefNoRecipient_(message) {
 // backend just stores whatever text it's given.
 const COMPLIANCE_ITEM_TYPES = {
   truck: ['Registration', 'Insurance', 'Annual DOT Inspection'],
-  driver: ['CDL', 'Medical Card (DOT Physical)', 'Drug Test']
+  driver: ['CDL', 'Medical Card (DOT Physical)', 'Drug Test'],
+  company: ['UCR (Unified Carrier Registration)', 'BOC-3 (Process Agent)', 'IRP Registration (Apportioned Plates)', 'Form 2290 (HVUT)']
 };
+const COMPLIANCE_DEFAULT_COMPANY_ = 'Earth Angels Express';
+const COMPLIANCE_REMINDER_PLAN_LABELS_ = { early: 'Early reminders (90/60/30/15/5 days)' };
 const COMPLIANCE_OTHER_VALUE_ = '__other__';
 const COMPLIANCE_REPEAT_LABELS_ = {
   monthly: 'Every month', quarterly: 'Every 3 months', semiannual: 'Every 6 months',
@@ -2394,8 +2415,13 @@ function populateComplianceSubjectNames_(preferredName) {
   const subjectType = typeSel.value || 'truck';
   const keep = preferredName != null ? preferredName : nameSel.value;
 
-  nameLabel.textContent = subjectType === 'driver' ? 'Driver' : 'Truck';
-  if (subjectType === 'driver') {
+  nameLabel.textContent = { driver: 'Driver', company: 'Company' }[subjectType] || 'Truck';
+  if (subjectType === 'company') {
+    const names = new Set([COMPLIANCE_DEFAULT_COMPANY_]);
+    (STATE.complianceItems || []).forEach(c => { if (c.subject_type === 'company' && c.subject_name) names.add(c.subject_name); });
+    nameSel.innerHTML = [...names].map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('')
+      + `<option value="${COMPLIANCE_OTHER_VALUE_}">➕ Another company…</option>`;
+  } else if (subjectType === 'driver') {
     nameSel.innerHTML = '<option value="">— Select Driver —</option>'
       + allDriverNames_.map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('');
   } else {
@@ -2408,8 +2434,17 @@ function populateComplianceSubjectNames_(preferredName) {
     nameSel.insertAdjacentHTML('beforeend', `<option value="${escapeHtml(keep)}">${escapeHtml(keep)}</option>`);
   }
   if (keep) nameSel.value = keep;
+  updateComplianceSubjectCustomVisibility_();
   populateComplianceItemTypes_();
 }
+function updateComplianceSubjectCustomVisibility_() {
+  const isOther = document.getElementById('compliance-subject-name').value === COMPLIANCE_OTHER_VALUE_;
+  document.getElementById('compliance-subject-custom-wrap').style.display = isOther ? 'block' : 'none';
+}
+document.getElementById('compliance-subject-name').addEventListener('change', () => {
+  updateComplianceSubjectCustomVisibility_();
+  if (document.getElementById('compliance-subject-name').value === COMPLIANCE_OTHER_VALUE_) document.getElementById('compliance-subject-custom').focus();
+});
 document.getElementById('compliance-subject-type').addEventListener('change', () => {
   populateComplianceSubjectNames_('');
   populateComplianceItemTypes_('');
@@ -2437,6 +2472,7 @@ function renderComplianceList() {
   const list = document.getElementById('compliance-list');
   const items = STATE.complianceItems || [];
   renderComplianceReminderSummary_();
+  renderComplianceFilingsBox_();
 
   // Forget ticks for items that no longer exist.
   [...complianceTextSelected_].forEach(id => { if (!items.some(c => c.id === id)) complianceTextSelected_.delete(id); });
@@ -2453,7 +2489,7 @@ function renderComplianceList() {
   list.innerHTML = sorted.map(c => {
     const repeatLabel = COMPLIANCE_REPEAT_LABELS_[c.repeat] || '';
     const sentText = complianceRemindersSentText_(c);
-    const meta = [repeatLabel ? '🔁 ' + repeatLabel : '', sentText].filter(Boolean).join(' · ');
+    const meta = [repeatLabel ? '🔁 ' + repeatLabel : '', COMPLIANCE_REMINDER_PLAN_LABELS_[c.reminder_plan] ? '⏰ ' + COMPLIANCE_REMINDER_PLAN_LABELS_[c.reminder_plan] : '', sentText].filter(Boolean).join(' · ');
     const thumb = c.document_url
       ? `<a href="${escapeHtml(c.document_url)}" target="_blank" rel="noopener"><img src="${escapeHtml((() => { const id = driveFileId_(c.document_url); return id ? `https://drive.google.com/thumbnail?id=${id}&sz=w200` : c.document_url; })())}" loading="lazy" class="receipt-thumb" alt="Document"></a>`
       : '<div class="receipt-thumb-empty">No doc</div>';
@@ -2542,6 +2578,8 @@ function resetComplianceForm_() {
   document.getElementById('compliance-notes').value = '';
   document.getElementById('compliance-item-custom').value = '';
   document.getElementById('compliance-repeat').value = '';
+  document.getElementById('compliance-reminder-plan').value = '';
+  document.getElementById('compliance-subject-custom').value = '';
   document.getElementById('compliance-doc-input').value = '';
   document.getElementById('compliance-edit-banner').style.display = 'none';
   document.getElementById('compliance-doc-label').textContent = 'Attach Document (optional)';
@@ -2552,7 +2590,7 @@ function resetComplianceForm_() {
 function startComplianceEdit_(item) {
   complianceEditingId_ = item.id;
   complianceEditingDoc_ = item.document_url || '';
-  document.getElementById('compliance-subject-type').value = item.subject_type === 'driver' ? 'driver' : 'truck';
+  document.getElementById('compliance-subject-type').value = ['driver', 'company'].indexOf(item.subject_type) !== -1 ? item.subject_type : 'truck';
   populateComplianceSubjectNames_(item.subject_name);
   populateComplianceItemTypes_(item.item_type);
   const typeSel = document.getElementById('compliance-item-type');
@@ -2563,6 +2601,7 @@ function startComplianceEdit_(item) {
   }
   document.getElementById('compliance-due-date').value = item.due_date || '';
   document.getElementById('compliance-repeat').value = item.repeat || '';
+  document.getElementById('compliance-reminder-plan').value = item.reminder_plan || '';
   document.getElementById('compliance-notes').value = item.notes || '';
   document.getElementById('compliance-doc-input').value = '';
   document.getElementById('compliance-doc-label').textContent = item.document_url
@@ -2579,14 +2618,19 @@ document.getElementById('compliance-cancel-edit-btn').addEventListener('click', 
 document.getElementById('compliance-save-btn').addEventListener('click', async () => {
   const status = document.getElementById('compliance-save-status');
   const subject_type = document.getElementById('compliance-subject-type').value;
-  const subject_name = document.getElementById('compliance-subject-name').value;
+  let subject_name = document.getElementById('compliance-subject-name').value;
   let item_type = document.getElementById('compliance-item-type').value;
   const due_date = document.getElementById('compliance-due-date').value;
   const repeat = document.getElementById('compliance-repeat').value;
+  const reminder_plan = document.getElementById('compliance-reminder-plan').value;
   const notes = document.getElementById('compliance-notes').value.trim();
   const fileInput = document.getElementById('compliance-doc-input');
 
-  if (!subject_name) { alert(`Please select a ${subject_type === 'driver' ? 'driver' : 'truck'}.`); return; }
+  if (subject_name === COMPLIANCE_OTHER_VALUE_) {
+    subject_name = document.getElementById('compliance-subject-custom').value.trim();
+    if (!subject_name) { alert('Type the company name.'); document.getElementById('compliance-subject-custom').focus(); return; }
+  }
+  if (!subject_name) { alert(`Please select a ${{ driver: 'driver', company: 'company' }[subject_type] || 'truck'}.`); return; }
   if (item_type === COMPLIANCE_OTHER_VALUE_) {
     item_type = document.getElementById('compliance-item-custom').value.trim();
     if (!item_type) { alert('Type the name of the item (for example "Hazmat endorsement").'); document.getElementById('compliance-item-custom').focus(); return; }
@@ -2618,7 +2662,7 @@ document.getElementById('compliance-save-btn').addEventListener('click', async (
   }
 
   const wasEditing = !!complianceEditingId_;
-  const payload = { subject_type, subject_name, item_type, due_date, repeat, notes, document_url };
+  const payload = { subject_type, subject_name, item_type, due_date, repeat, reminder_plan, notes, document_url };
   if (complianceEditingId_) payload.id = complianceEditingId_;
   const result = await postAction('saveComplianceItem', payload);
   btn.disabled = false;
@@ -2702,6 +2746,30 @@ document.getElementById('compliance-select-clear-btn').addEventListener('click',
   complianceTextSelected_.clear();
   document.querySelectorAll('[data-compliance-check]').forEach(cb => { cb.checked = false; });
   updateComplianceComposer_(false);
+});
+
+// ---- One-tap federal filings (UCR, BOC-3, IRP, 2290) ----
+function renderComplianceFilingsBox_() {
+  const have = new Set((STATE.complianceItems || [])
+    .filter(c => c.subject_type === 'company' && c.subject_name === COMPLIANCE_DEFAULT_COMPANY_).map(c => c.item_type));
+  const missing = COMPLIANCE_ITEM_TYPES.company.filter(n => !have.has(n));
+  document.getElementById('compliance-filings-box').style.display = missing.length ? 'block' : 'none';
+}
+document.getElementById('compliance-seed-btn').addEventListener('click', async () => {
+  const btn = document.getElementById('compliance-seed-btn');
+  const status = document.getElementById('compliance-seed-status');
+  btn.disabled = true;
+  status.textContent = 'Adding…';
+  const result = await postAction('seedFilingReminders', { company: COMPLIANCE_DEFAULT_COMPANY_ });
+  btn.disabled = false;
+  if (result.success) {
+    status.textContent = result.added.length
+      ? `✅ Added ${result.added.length} reminder${result.added.length === 1 ? '' : 's'} — see them in the list below.`
+      : 'Those are already in your list.';
+    loadData();
+  } else {
+    status.textContent = 'Could not add them: ' + (result.error || 'unknown error');
+  }
 });
 
 // ---- Email reminders setup ----
