@@ -134,6 +134,9 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
 .compliance-check{display:flex;align-items:center;padding-top:3px;cursor:pointer;}
 .compliance-check input{width:18px;height:18px;cursor:pointer;accent-color:var(--accent);}
 .compliance-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:178px;margin-left:8px;}
+.compliance-preset{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--border);font-size:13px;color:var(--text2);line-height:1.45;}
+.compliance-preset:first-of-type{border-top:none;}
+.compliance-preset-text{flex:1;min-width:0;}
 .compliance-note{font-size:13px;color:var(--text2);margin:0 0 12px;line-height:1.5;}
 .compliance-edit-banner{display:none;align-items:center;justify-content:space-between;gap:10px;background:var(--amber-dim);color:var(--amber);border-radius:var(--radius);padding:8px 12px;margin-bottom:14px;font-size:13px;font-weight:600;}
 @media (max-width:600px){
@@ -685,6 +688,7 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
           <input type="date" id="compliance-due-date" class="field-input">
         </div>
       </div>
+      <div style="font-size:12px;color:var(--text3);margin:-6px 0 14px;">Pick a known item and its usual repeat, reminder schedule and due date fill in for you — change anything you like.</div>
       <div class="field-group" id="compliance-item-custom-wrap" style="display:none;">
         <label class="field-label">Your Item Name</label>
         <input type="text" id="compliance-item-custom" class="field-input" placeholder="e.g. Hazmat endorsement, IFTA decal, Overweight permit" maxlength="80">
@@ -726,8 +730,19 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
       <div class="card-title">Tracked Items</div>
       <div id="compliance-reminder-summary" class="compliance-note"></div>
       <div id="compliance-filings-box" class="compliance-composer" style="display:none;border-color:var(--border2);">
-        <div style="font-size:13px;color:var(--text2);line-height:1.5;margin-bottom:10px;"><strong>Federal filings:</strong> add reminders for <strong>UCR</strong> (Dec 31), <strong>BOC-3</strong> (quarterly check), <strong>IRP registration</strong> (Dec 31) and <strong>Form 2290</strong> (Aug 31) in one tap. They repeat every year and use the Early email schedule, so you hear about them about 3 months ahead.</div>
-        <button type="button" class="btn btn-green" id="compliance-seed-btn">➕ Add UCR, BOC-3, IRP &amp; 2290 reminders</button>
+        <div style="font-size:13px;color:var(--text2);line-height:1.5;margin-bottom:10px;"><strong>Quick add for Earth Angels Express</strong> — one tap adds each group with its usual schedule. Anything already in your list is skipped.</div>
+        <div id="compliance-preset-federal" class="compliance-preset">
+          <div class="compliance-preset-text"><strong>Federal filings</strong> — UCR (Dec 31), BOC-3 (quarterly check), IRP registration (Dec 31), Form 2290 (Aug 31)</div>
+          <button type="button" class="btn btn-green btn-sm compliance-seed-btn" id="compliance-seed-btn" data-group="federal">➕ Add</button>
+        </div>
+        <div id="compliance-preset-insurance" class="compliance-preset">
+          <div class="compliance-preset-text"><strong>Commercial insurance</strong> — renews every Oct 16; reminders start ~3 months ahead</div>
+          <button type="button" class="btn btn-green btn-sm compliance-seed-btn" id="compliance-seed-insurance-btn" data-group="insurance">➕ Add</button>
+        </div>
+        <div id="compliance-preset-ifta" class="compliance-preset">
+          <div class="compliance-preset-text"><strong>IFTA</strong> — license &amp; decals (Dec 31) and the quarterly return (Jan 31, Apr 30, Jul 31, Oct 31)</div>
+          <button type="button" class="btn btn-green btn-sm compliance-seed-btn" id="compliance-seed-ifta-btn" data-group="ifta">➕ Add</button>
+        </div>
         <div id="compliance-seed-status" style="font-size:13px;color:var(--text2);margin-top:8px;"></div>
       </div>
       <div id="compliance-select-bar" style="display:none;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
@@ -750,7 +765,7 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
 
     <div class="card">
       <div class="card-title">Email Reminders</div>
-      <p class="compliance-note">Every morning the app checks your compliance items and emails a reminder when something is <strong>30, 15 and 5 days</strong> from its due date (and once if it is already past due). It's one email per day, listing everything that needs attention — nothing is ever sent twice for the same due date. Tap <strong>✓ Renewed</strong> on a repeating item, or change its date, and its reminders start over.</p>
+      <p class="compliance-note">Every morning the app checks your compliance items and emails a reminder when something is <strong>30, 15 and 5 days</strong> from its due date (and once if it is already past due). It's one email per day, listing everything that needs attention — nothing is ever sent twice for the same due date. Tap <strong>✓ Done</strong> on a repeating item after you renew or file it (or change its date) and it moves to the next due date with its reminders starting over.</p>
       <div class="field-group">
         <label class="field-label" for="compliance-email-input">Send reminders to</label>
         <input type="text" id="compliance-email-input" class="field-input" placeholder="name@example.com (separate several with commas)" autocomplete="email" inputmode="email">
@@ -927,6 +942,7 @@ async function loadData() {
     renderTrucksVinList();
     populateComplianceSubjectNames_();
     renderComplianceList();
+    if (!window._complianceDefaultsInit) { window._complianceDefaultsInit = true; applyComplianceItemDefaults_(); }
   } catch (err) {
     console.error('Load failed', err);
   } finally {
@@ -2356,9 +2372,60 @@ function buildSmsHrefNoRecipient_(message) {
 // anything typed under "Other" is remembered and offered next time, and the
 // backend just stores whatever text it's given.
 const COMPLIANCE_ITEM_TYPES = {
-  truck: ['Registration', 'Insurance', 'Annual DOT Inspection'],
-  driver: ['CDL', 'Medical Card (DOT Physical)', 'Drug Test'],
-  company: ['UCR (Unified Carrier Registration)', 'BOC-3 (Process Agent)', 'IRP Registration (Apportioned Plates)', 'Form 2290 (HVUT)']
+  truck: ['Registration', 'Insurance', 'Annual DOT Inspection', 'Cab Card', 'IFTA Decal', 'Form 2290 Schedule 1', 'Fire Extinguisher Inspection'],
+  driver: ['CDL', 'Medical Card (DOT Physical)', 'Drug Test', 'MVR (Motor Vehicle Record)', 'Annual Driving Record Review', 'Clearinghouse Annual Query', 'Random Drug & Alcohol Test'],
+  company: [
+    'UCR (Unified Carrier Registration)', 'BOC-3 (Process Agent)', 'IRP Registration (Apportioned Plates)', 'Form 2290 (HVUT)',
+    'Commercial Insurance', 'IFTA License & Decals', 'IFTA Quarterly Return', 'MCS-150 / USDOT Update',
+    'Texas Intrastate Authority (TxDMV)', 'Texas Overweight Permit', 'Oklahoma Overweight Permit', 'Overweight Permit Bond',
+    'Drug & Alcohol Consortium', 'Texas Franchise Tax Report', 'Form 941 (Quarterly Payroll Tax)', 'Form 940 (Federal Unemployment)',
+    'W-2 Forms', '1099-NEC Forms', 'Partnership Tax Return (Form 1065)', 'Registered Agent Service', 'SAM.gov Registration'
+  ]
+};
+// Usual schedule for each known item (from John's compliance checklist). Picking one fills in
+// the repeat, email-reminder schedule and — when the date is fixed every year — the next due
+// date. Items whose date depends on a policy/permit/DOT number just get the repeat.
+// md = fixed month-day, e.g. '12-31'.
+const COMPLIANCE_ITEM_DEFAULTS_ = {
+  // company
+  'UCR (Unified Carrier Registration)': { repeat: 'yearly', plan: 'early', md: '12-31' },
+  'BOC-3 (Process Agent)': { repeat: 'quarterly' },
+  'IRP Registration (Apportioned Plates)': { repeat: 'yearly', plan: 'early', md: '12-31' },
+  'Form 2290 (HVUT)': { repeat: 'yearly', plan: 'early', md: '08-31' },
+  'Commercial Insurance': { repeat: 'yearly', plan: 'early' },
+  'IFTA License & Decals': { repeat: 'yearly', plan: 'early', md: '12-31' },
+  'IFTA Quarterly Return': { repeat: 'quarterly' },
+  'MCS-150 / USDOT Update': { repeat: 'biennial' },
+  'Texas Franchise Tax Report': { repeat: 'yearly', md: '05-15' },
+  'Form 941 (Quarterly Payroll Tax)': { repeat: 'quarterly' },
+  'Form 940 (Federal Unemployment)': { repeat: 'yearly', md: '01-31' },
+  'W-2 Forms': { repeat: 'yearly', md: '01-31' },
+  '1099-NEC Forms': { repeat: 'yearly', md: '01-31' },
+  'Partnership Tax Return (Form 1065)': { repeat: 'yearly', md: '03-15' },
+  'Registered Agent Service': { repeat: 'yearly' },
+  'SAM.gov Registration': { repeat: 'yearly' },
+  'Texas Overweight Permit': { repeat: 'yearly' },
+  'Oklahoma Overweight Permit': { repeat: 'yearly' },
+  'Overweight Permit Bond': { repeat: 'yearly' },
+  'Drug & Alcohol Consortium': { repeat: 'yearly' },
+  // truck
+  'Registration': { repeat: 'yearly' },
+  'Insurance': { repeat: 'yearly' },
+  'Annual DOT Inspection': { repeat: 'yearly' },
+  'Cab Card': { repeat: 'yearly' },
+  'IFTA Decal': { repeat: 'yearly', md: '12-31' },
+  'Form 2290 Schedule 1': { repeat: 'yearly', plan: 'early', md: '08-31' },
+  'Fire Extinguisher Inspection': { repeat: 'yearly' },
+  // driver
+  'MVR (Motor Vehicle Record)': { repeat: 'yearly' },
+  'Annual Driving Record Review': { repeat: 'yearly' },
+  'Clearinghouse Annual Query': { repeat: 'yearly' }
+};
+// Quick-add groups (must match the backend's FILING_PRESET_GROUPS_ item names).
+const COMPLIANCE_PRESET_GROUPS_ = {
+  federal: ['UCR (Unified Carrier Registration)', 'BOC-3 (Process Agent)', 'IRP Registration (Apportioned Plates)', 'Form 2290 (HVUT)'],
+  insurance: ['Commercial Insurance'],
+  ifta: ['IFTA License & Decals', 'IFTA Quarterly Return']
 };
 const COMPLIANCE_DEFAULT_COMPANY_ = 'Earth Angels Express';
 const COMPLIANCE_REMINDER_PLAN_LABELS_ = { early: 'Early reminders (90/60/30/15/5 days)' };
@@ -2401,7 +2468,34 @@ function updateComplianceCustomVisibility_() {
   const isOther = document.getElementById('compliance-item-type').value === COMPLIANCE_OTHER_VALUE_;
   document.getElementById('compliance-item-custom-wrap').style.display = isOther ? 'block' : 'none';
 }
+// Next calendar date (this year, or next if already past) for a fixed "MM-DD".
+function nextOccurrenceOf_(md) {
+  const now = new Date();
+  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const thisYear = `${now.getFullYear()}-${md}`;
+  return thisYear >= todayStr ? thisYear : `${now.getFullYear() + 1}-${md}`;
+}
+let complianceAutofill_ = { repeat: '', plan: '', due: '' };
+function applyComplianceItemDefaults_() {
+  if (complianceEditingId_) return; // never overwrite an existing item's values while editing
+  const name = document.getElementById('compliance-item-type').value;
+  const d = COMPLIANCE_ITEM_DEFAULTS_[name] || {};
+  const fields = [
+    ['repeat', 'compliance-repeat', d.repeat || ''],
+    ['plan', 'compliance-reminder-plan', d.plan || ''],
+    ['due', 'compliance-due-date', d.md ? nextOccurrenceOf_(d.md) : '']
+  ];
+  fields.forEach(([key, id, value]) => {
+    const el = document.getElementById(id);
+    // Only replace a field the person hasn't touched (blank, or still what we filled in last time).
+    if (el.value === '' || el.value === complianceAutofill_[key]) {
+      el.value = value;
+      complianceAutofill_[key] = value;
+    }
+  });
+}
 document.getElementById('compliance-item-type').addEventListener('change', () => {
+  applyComplianceItemDefaults_();
   updateComplianceCustomVisibility_();
   if (document.getElementById('compliance-item-type').value === COMPLIANCE_OTHER_VALUE_) {
     document.getElementById('compliance-item-custom').focus();
@@ -2448,6 +2542,7 @@ document.getElementById('compliance-subject-name').addEventListener('change', ()
 document.getElementById('compliance-subject-type').addEventListener('change', () => {
   populateComplianceSubjectNames_('');
   populateComplianceItemTypes_('');
+  applyComplianceItemDefaults_();
 });
 
 function complianceStatusBadge_(status) {
@@ -2510,7 +2605,7 @@ function renderComplianceList() {
       <div class="compliance-actions">
         <button class="btn btn-sm" data-compliance-text="${escapeHtml(c.id)}">💬 Text</button>
         <button class="btn btn-sm" data-compliance-edit="${escapeHtml(c.id)}">Edit</button>
-        ${COMPLIANCE_REPEAT_LABELS_[c.repeat] ? `<button class="btn btn-sm btn-green" data-compliance-renew="${escapeHtml(c.id)}">✓ Renewed</button>` : ''}
+        ${COMPLIANCE_REPEAT_LABELS_[c.repeat] ? `<button class="btn btn-sm btn-green" data-compliance-renew="${escapeHtml(c.id)}">✓ Done</button>` : ''}
         <button class="btn btn-sm btn-red" data-compliance-remove="${escapeHtml(c.id)}">Remove</button>
       </div>
     </div>`;
@@ -2541,14 +2636,14 @@ document.getElementById('compliance-list').addEventListener('click', async (e) =
     const item = items.find(c => c.id === btn.dataset.complianceRenew);
     if (!item) return;
     const label = `${item.subject_name} ${item.item_type}`;
-    if (!confirm(`Mark ${label} as renewed?\n\nIts due date moves forward (${(COMPLIANCE_REPEAT_LABELS_[item.repeat] || '').toLowerCase()}) and its email reminders start over.`)) return;
+    if (!confirm(`Mark ${label} as done (renewed/filed)?\n\nIts due date moves forward (${(COMPLIANCE_REPEAT_LABELS_[item.repeat] || '').toLowerCase()}) and its email reminders start over.`)) return;
     btn.disabled = true;
     const result = await postAction('renewComplianceItem', { id: item.id });
     btn.disabled = false;
     const st = document.getElementById('compliance-list-status');
     st.style.display = 'block';
     if (result.success) {
-      st.textContent = `✅ ${label} renewed — next due ${fmtUsDateStr_(result.due_date)}.`;
+      st.textContent = `✅ ${label} marked done — next due ${fmtUsDateStr_(result.due_date)}.`;
       loadData();
     } else {
       st.textContent = 'Could not renew: ' + (result.error || 'unknown error');
@@ -2574,6 +2669,7 @@ document.getElementById('compliance-list').addEventListener('change', (e) => {
 function resetComplianceForm_() {
   complianceEditingId_ = null;
   complianceEditingDoc_ = '';
+  complianceAutofill_ = { repeat: '', plan: '', due: '' };
   document.getElementById('compliance-due-date').value = '';
   document.getElementById('compliance-notes').value = '';
   document.getElementById('compliance-item-custom').value = '';
@@ -2585,6 +2681,7 @@ function resetComplianceForm_() {
   document.getElementById('compliance-doc-label').textContent = 'Attach Document (optional)';
   document.getElementById('compliance-save-btn').textContent = 'Save Compliance Item';
   populateComplianceItemTypes_('');
+  applyComplianceItemDefaults_();
 }
 
 function startComplianceEdit_(item) {
@@ -2748,19 +2845,26 @@ document.getElementById('compliance-select-clear-btn').addEventListener('click',
   updateComplianceComposer_(false);
 });
 
-// ---- One-tap federal filings (UCR, BOC-3, IRP, 2290) ----
+// ---- One-tap quick add (federal filings, insurance, IFTA) ----
 function renderComplianceFilingsBox_() {
   const have = new Set((STATE.complianceItems || [])
     .filter(c => c.subject_type === 'company' && c.subject_name === COMPLIANCE_DEFAULT_COMPANY_).map(c => c.item_type));
-  const missing = COMPLIANCE_ITEM_TYPES.company.filter(n => !have.has(n));
-  document.getElementById('compliance-filings-box').style.display = missing.length ? 'block' : 'none';
+  let anyVisible = false;
+  Object.keys(COMPLIANCE_PRESET_GROUPS_).forEach(group => {
+    const missing = COMPLIANCE_PRESET_GROUPS_[group].some(n => !have.has(n));
+    const row = document.getElementById('compliance-preset-' + group);
+    if (row) row.style.display = missing ? 'flex' : 'none';
+    if (missing) anyVisible = true;
+  });
+  document.getElementById('compliance-filings-box').style.display = anyVisible ? 'block' : 'none';
 }
-document.getElementById('compliance-seed-btn').addEventListener('click', async () => {
-  const btn = document.getElementById('compliance-seed-btn');
+document.getElementById('compliance-filings-box').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-group]');
+  if (!btn) return;
   const status = document.getElementById('compliance-seed-status');
   btn.disabled = true;
   status.textContent = 'Adding…';
-  const result = await postAction('seedFilingReminders', { company: COMPLIANCE_DEFAULT_COMPANY_ });
+  const result = await postAction('seedFilingReminders', { company: COMPLIANCE_DEFAULT_COMPANY_, group: btn.dataset.group });
   btn.disabled = false;
   if (result.success) {
     status.textContent = result.added.length
