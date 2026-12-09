@@ -128,6 +128,19 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
 .field-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
 .truck-info-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
 @media (max-width:640px){.truck-info-grid{grid-template-columns:1fr 1fr;}}
+.compliance-composer{background:var(--surface2);border:1px solid var(--accent);border-radius:var(--radius-lg);padding:14px;margin-bottom:16px;}
+.compliance-composer textarea{font-family:'Barlow',sans-serif;font-size:14px;line-height:1.5;resize:vertical;}
+.compliance-row{align-items:flex-start;}
+.compliance-check{display:flex;align-items:center;padding-top:3px;cursor:pointer;}
+.compliance-check input{width:18px;height:18px;cursor:pointer;accent-color:var(--accent);}
+.compliance-actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:178px;margin-left:8px;}
+.compliance-note{font-size:13px;color:var(--text2);margin:0 0 12px;line-height:1.5;}
+.compliance-edit-banner{display:none;align-items:center;justify-content:space-between;gap:10px;background:var(--amber-dim);color:var(--amber);border-radius:var(--radius);padding:8px 12px;margin-bottom:14px;font-size:13px;font-weight:600;}
+@media (max-width:600px){
+  .compliance-row{flex-wrap:wrap;}
+  .compliance-row .receipt-row-main{flex-basis:calc(100% - 100px);}
+  .compliance-actions{max-width:none;width:100%;justify-content:flex-start;margin-left:0;padding-left:30px;}
+}
 .part-row{display:grid;grid-template-columns:1fr 2fr 1fr auto;gap:8px;margin-bottom:8px;align-items:center;}
 .part-row input{background:var(--surface2);border:1px solid var(--border2);border-radius:var(--radius);color:var(--text);font-family:'Barlow',sans-serif;font-size:13px;padding:8px 10px;width:100%;}
 .part-remove-btn{background:none;border:none;color:var(--red);font-size:18px;cursor:pointer;padding:4px 8px;line-height:1;}
@@ -635,9 +648,14 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
 
   <!-- ==================== COMPLIANCE ==================== -->
   <div id="panel-compliance" class="panel">
-    <div class="card">
+    <div class="card" id="compliance-form-card">
       <div class="card-title">Compliance — Licenses, Registration &amp; Insurance</div>
-      <p style="font-size:13px;color:var(--text2);margin-bottom:16px;">Anything with a hard due date that isn't a mechanical service — a driver's CDL or medical card, a truck's registration or insurance renewal, an annual DOT inspection sticker. Shows up on the Dashboard and the alert banner the same way an overdue oil change does.</p>
+      <p class="compliance-note">Anything with a hard due date that isn't a mechanical service — a driver's CDL or medical card, a truck's registration or insurance renewal, an annual DOT inspection sticker, or anything else you type in. Shows up on the Dashboard and the alert banner the same way an overdue oil change does. Email reminders go out automatically at 30, 15 and 5 days before each due date (set the address under <strong>Email Reminders</strong> below).</p>
+
+      <div id="compliance-edit-banner" class="compliance-edit-banner">
+        <span id="compliance-edit-label">✏️ Editing</span>
+        <button type="button" class="btn btn-sm" id="compliance-cancel-edit-btn">Cancel</button>
+      </div>
 
       <div class="field-row">
         <div class="field-group">
@@ -662,18 +680,69 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
           <input type="date" id="compliance-due-date" class="field-input">
         </div>
       </div>
-      <div class="field-group">
-        <label class="field-label">Notes</label>
-        <input type="text" id="compliance-notes" class="field-input" placeholder="Policy #, carrier name, etc. (optional)">
+      <div class="field-group" id="compliance-item-custom-wrap" style="display:none;">
+        <label class="field-label">Your Item Name</label>
+        <input type="text" id="compliance-item-custom" class="field-input" placeholder="e.g. Hazmat endorsement, IFTA decal, Overweight permit" maxlength="80">
+      </div>
+      <div class="field-row">
+        <div class="field-group">
+          <label class="field-label">Repeats</label>
+          <select id="compliance-repeat" class="field-input">
+            <option value="">One-time</option>
+            <option value="monthly">Every month</option>
+            <option value="quarterly">Every 3 months</option>
+            <option value="semiannual">Every 6 months</option>
+            <option value="yearly">Every year</option>
+            <option value="biennial">Every 2 years</option>
+          </select>
+        </div>
+        <div class="field-group">
+          <label class="field-label">Notes</label>
+          <input type="text" id="compliance-notes" class="field-input" placeholder="Policy #, carrier name, etc. (optional)">
+        </div>
       </div>
       <div class="field-group">
-        <label class="field-label">Attach Document (optional)</label>
+        <label class="field-label" id="compliance-doc-label">Attach Document (optional)</label>
         <input type="file" id="compliance-doc-input" accept="image/*,application/pdf" class="field-input">
       </div>
       <button class="btn btn-green btn-full" id="compliance-save-btn">Save Compliance Item</button>
       <div id="compliance-save-status" style="display:none;font-size:13px;color:var(--text2);margin-top:8px;"></div>
+    </div>
 
-      <div id="compliance-list" style="margin-top:20px;"></div>
+    <div class="card">
+      <div class="card-title">Tracked Items</div>
+      <div id="compliance-reminder-summary" class="compliance-note"></div>
+      <div id="compliance-select-bar" style="display:none;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
+        <button type="button" class="btn btn-sm" id="compliance-select-due-btn">☑ Select all due soon &amp; overdue</button>
+        <button type="button" class="btn btn-sm" id="compliance-select-clear-btn">Clear selection</button>
+        <span style="font-size:12px;color:var(--text3);align-self:center;">Tick the items you want to text about — or tap 💬 Text on one.</span>
+      </div>
+
+      <div id="compliance-text-composer" class="compliance-composer" style="display:none;">
+        <label class="field-label" for="compliance-text-body">💬 Text message — edit it, then choose who it goes to</label>
+        <textarea id="compliance-text-body" rows="5"></textarea>
+        <div id="compliance-text-recipients" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;"></div>
+        <div style="font-size:12px;color:var(--text3);margin-top:8px;">This opens your phone's Messages with the text ready. Nothing is sent until you tap Send there.</div>
+        <div id="compliance-text-status" style="font-size:12px;color:var(--green);margin-top:4px;"></div>
+      </div>
+
+      <div id="compliance-list-status" style="display:none;font-size:13px;color:var(--text2);margin-bottom:10px;"></div>
+      <div id="compliance-list"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Email Reminders</div>
+      <p class="compliance-note">Every morning the app checks your compliance items and emails a reminder when something is <strong>30, 15 and 5 days</strong> from its due date (and once if it is already past due). It's one email per day, listing everything that needs attention — nothing is ever sent twice for the same due date. Tap <strong>✓ Renewed</strong> on a repeating item, or change its date, and its reminders start over.</p>
+      <div class="field-group">
+        <label class="field-label" for="compliance-email-input">Send reminders to</label>
+        <input type="text" id="compliance-email-input" class="field-input" placeholder="name@example.com (separate several with commas)" autocomplete="email" inputmode="email">
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-green" id="compliance-email-save-btn">Save Email</button>
+        <button type="button" class="btn" id="compliance-email-test-btn">Send Test Email</button>
+      </div>
+      <div id="compliance-email-status" style="font-size:13px;color:var(--text2);margin-top:10px;"></div>
+      <div id="compliance-trigger-status" style="font-size:12px;color:var(--text3);margin-top:6px;"></div>
     </div>
   </div>
 
@@ -2265,17 +2334,65 @@ function buildSmsHrefNoRecipient_(message) {
 }
 
 // ---- Compliance — licenses/registration/insurance with a hard due date ----
+// Item names are free text: the usual choices are offered per truck/driver,
+// anything typed under "Other" is remembered and offered next time, and the
+// backend just stores whatever text it's given.
 const COMPLIANCE_ITEM_TYPES = {
-  truck: ['Registration', 'Insurance', 'Annual DOT Inspection', 'Other'],
-  driver: ['CDL', 'Medical Card (DOT Physical)', 'Drug Test', 'Other']
+  truck: ['Registration', 'Insurance', 'Annual DOT Inspection'],
+  driver: ['CDL', 'Medical Card (DOT Physical)', 'Drug Test']
 };
+const COMPLIANCE_OTHER_VALUE_ = '__other__';
+const COMPLIANCE_REPEAT_LABELS_ = {
+  monthly: 'Every month', quarterly: 'Every 3 months', semiannual: 'Every 6 months',
+  yearly: 'Every year', biennial: 'Every 2 years'
+};
+let complianceEditingId_ = null;      // id of the item being edited, or null when adding a new one
+let complianceEditingDoc_ = '';       // its existing document link (kept unless a new file is chosen)
+const complianceTextSelected_ = new Set(); // ids ticked for the text message
 
-function populateComplianceSubjectNames_() {
+// "2026-12-15" -> "12/15/2026" (plain string work, so no time-zone surprises)
+function fmtUsDateStr_(str) {
+  const p = String(str || '').split('-');
+  return p.length === 3 ? `${p[1]}/${p[2]}/${p[0]}` : String(str || '');
+}
+
+function complianceCustomTypesFor_(subjectType) {
+  const defaults = COMPLIANCE_ITEM_TYPES[subjectType] || [];
+  const seen = new Set();
+  (STATE.complianceItems || []).forEach(c => {
+    if (c.subject_type === subjectType && c.item_type && defaults.indexOf(c.item_type) === -1) seen.add(c.item_type);
+  });
+  return [...seen].sort((a, b) => a.localeCompare(b));
+}
+
+function populateComplianceItemTypes_(preferredValue) {
+  const sel = document.getElementById('compliance-item-type');
+  const subjectType = document.getElementById('compliance-subject-type').value || 'truck';
+  const keep = preferredValue != null ? preferredValue : sel.value;
+  const choices = (COMPLIANCE_ITEM_TYPES[subjectType] || []).concat(complianceCustomTypesFor_(subjectType));
+  sel.innerHTML = choices.map(it => `<option value="${escapeHtml(it)}">${escapeHtml(it)}</option>`).join('')
+    + `<option value="${COMPLIANCE_OTHER_VALUE_}">➕ Other — type your own…</option>`;
+  if (keep && [...sel.options].some(o => o.value === keep)) sel.value = keep;
+  updateComplianceCustomVisibility_();
+}
+
+function updateComplianceCustomVisibility_() {
+  const isOther = document.getElementById('compliance-item-type').value === COMPLIANCE_OTHER_VALUE_;
+  document.getElementById('compliance-item-custom-wrap').style.display = isOther ? 'block' : 'none';
+}
+document.getElementById('compliance-item-type').addEventListener('change', () => {
+  updateComplianceCustomVisibility_();
+  if (document.getElementById('compliance-item-type').value === COMPLIANCE_OTHER_VALUE_) {
+    document.getElementById('compliance-item-custom').focus();
+  }
+});
+
+function populateComplianceSubjectNames_(preferredName) {
   const typeSel = document.getElementById('compliance-subject-type');
   const nameSel = document.getElementById('compliance-subject-name');
   const nameLabel = document.getElementById('compliance-subject-name-label');
-  const itemTypeSel = document.getElementById('compliance-item-type');
   const subjectType = typeSel.value || 'truck';
+  const keep = preferredName != null ? preferredName : nameSel.value;
 
   nameLabel.textContent = subjectType === 'driver' ? 'Driver' : 'Truck';
   if (subjectType === 'driver') {
@@ -2286,9 +2403,17 @@ function populateComplianceSubjectNames_() {
       + (STATE.trucks || []).filter(t => t.status === 'Active')
         .map(t => `<option value="${escapeHtml(t.truck_number)}">${escapeHtml(t.truck_number)}</option>`).join('');
   }
-  itemTypeSel.innerHTML = COMPLIANCE_ITEM_TYPES[subjectType].map(it => `<option value="${escapeHtml(it)}">${escapeHtml(it)}</option>`).join('');
+  // An item can belong to a truck/driver that's no longer in the active list — keep it selectable while editing.
+  if (keep && ![...nameSel.options].some(o => o.value === keep)) {
+    nameSel.insertAdjacentHTML('beforeend', `<option value="${escapeHtml(keep)}">${escapeHtml(keep)}</option>`);
+  }
+  if (keep) nameSel.value = keep;
+  populateComplianceItemTypes_();
 }
-document.getElementById('compliance-subject-type').addEventListener('change', populateComplianceSubjectNames_);
+document.getElementById('compliance-subject-type').addEventListener('change', () => {
+  populateComplianceSubjectNames_('');
+  populateComplianceItemTypes_('');
+});
 
 function complianceStatusBadge_(status) {
   if (status === 'red') return '<span class="badge badge-red">Overdue</span>';
@@ -2296,54 +2421,176 @@ function complianceStatusBadge_(status) {
   return '<span class="badge badge-green">OK</span>';
 }
 
+function complianceWhenPhrase_(c) {
+  if (c.days_remaining == null) return '';
+  if (c.days_remaining < 0) return `${Math.abs(c.days_remaining)} day${Math.abs(c.days_remaining) === 1 ? '' : 's'} overdue`;
+  if (c.days_remaining === 0) return 'due today';
+  return `${c.days_remaining} day${c.days_remaining === 1 ? '' : 's'} left`;
+}
+
+function complianceRemindersSentText_(c) {
+  const marks = (String(c.reminders_sent || '').match(/R(\d+)/g) || []).map(x => x.slice(1) + 'd');
+  return marks.length ? `📧 Reminders sent: ${marks.join(', ')}` : '';
+}
+
 function renderComplianceList() {
   const list = document.getElementById('compliance-list');
   const items = STATE.complianceItems || [];
+  renderComplianceReminderSummary_();
+
+  // Forget ticks for items that no longer exist.
+  [...complianceTextSelected_].forEach(id => { if (!items.some(c => c.id === id)) complianceTextSelected_.delete(id); });
+
+  document.getElementById('compliance-select-bar').style.display = items.length ? 'flex' : 'none';
   if (!items.length) {
     list.innerHTML = '<div style="font-size:13px;color:var(--text3);">No compliance items tracked yet — add a driver\'s CDL/medical card or a truck\'s registration/insurance above.</div>';
+    updateComplianceComposer_(false);
     return;
   }
   const statusRank = { red: 0, amber: 1, green: 2 };
   const sorted = [...items].sort((a, b) => (statusRank[a.status] - statusRank[b.status]) || (new Date(a.due_date) - new Date(b.due_date)));
 
-  list.innerHTML = sorted.map(c => `
-    <div class="receipt-row" data-compliance-id="${escapeHtml(c.id)}">
+  list.innerHTML = sorted.map(c => {
+    const repeatLabel = COMPLIANCE_REPEAT_LABELS_[c.repeat] || '';
+    const sentText = complianceRemindersSentText_(c);
+    const meta = [repeatLabel ? '🔁 ' + repeatLabel : '', sentText].filter(Boolean).join(' · ');
+    const thumb = c.document_url
+      ? `<a href="${escapeHtml(c.document_url)}" target="_blank" rel="noopener"><img src="${escapeHtml((() => { const id = driveFileId_(c.document_url); return id ? `https://drive.google.com/thumbnail?id=${id}&sz=w200` : c.document_url; })())}" loading="lazy" class="receipt-thumb" alt="Document"></a>`
+      : '<div class="receipt-thumb-empty">No doc</div>';
+    return `
+    <div class="receipt-row compliance-row" data-compliance-id="${escapeHtml(c.id)}">
+      <label class="compliance-check" title="Include in text message"><input type="checkbox" data-compliance-check="${escapeHtml(c.id)}" ${complianceTextSelected_.has(c.id) ? 'checked' : ''}></label>
       <div class="receipt-row-main">
         <div style="font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           ${escapeHtml(c.subject_name)} · ${escapeHtml(c.item_type)} ${complianceStatusBadge_(c.status)}
         </div>
         <div style="font-size:12px;color:var(--text2);margin-top:2px;">
-          Due ${escapeHtml(c.due_date || '')}${c.days_remaining != null ? ' · ' + (c.days_remaining <= 0 ? Math.abs(c.days_remaining) + 'd overdue' : c.days_remaining + 'd left') : ''}
+          Due ${escapeHtml(c.due_date || '')}${c.days_remaining != null ? ' · ' + complianceWhenPhrase_(c) : ''}
         </div>
+        ${meta ? `<div style="font-size:12px;color:var(--text3);margin-top:2px;">${escapeHtml(meta)}</div>` : ''}
         ${c.notes ? `<div style="font-size:12px;color:var(--text3);margin-top:2px;">${escapeHtml(c.notes)}</div>` : ''}
       </div>
-      ${c.document_url
-        ? `<a href="${escapeHtml(c.document_url)}" target="_blank" rel="noopener"><img src="${escapeHtml((() => { const id = driveFileId_(c.document_url); return id ? `https://drive.google.com/thumbnail?id=${id}&sz=w200` : c.document_url; })())}" loading="lazy" class="receipt-thumb" alt="Document"></a>`
-        : '<div class="receipt-thumb-empty">No doc</div>'
-      }
-      <button class="btn btn-sm btn-red" data-compliance-remove="${escapeHtml(c.id)}" style="margin-left:8px;">Remove</button>
-    </div>
-  `).join('');
-
-  list.querySelectorAll('[data-compliance-remove]').forEach(btn => {
-    btn.addEventListener('click', async () => {
-      if (!confirm('Remove this compliance item?')) return;
-      await postAction('deleteComplianceItem', { id: btn.dataset.complianceRemove });
-      loadData();
-    });
-  });
+      ${thumb}
+      <div class="compliance-actions">
+        <button class="btn btn-sm" data-compliance-text="${escapeHtml(c.id)}">💬 Text</button>
+        <button class="btn btn-sm" data-compliance-edit="${escapeHtml(c.id)}">Edit</button>
+        ${COMPLIANCE_REPEAT_LABELS_[c.repeat] ? `<button class="btn btn-sm btn-green" data-compliance-renew="${escapeHtml(c.id)}">✓ Renewed</button>` : ''}
+        <button class="btn btn-sm btn-red" data-compliance-remove="${escapeHtml(c.id)}">Remove</button>
+      </div>
+    </div>`;
+  }).join('');
+  updateComplianceComposer_(false);
 }
+
+// One delegated listener for everything inside the list (survives re-renders).
+document.getElementById('compliance-list').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button[data-compliance-text],button[data-compliance-edit],button[data-compliance-renew],button[data-compliance-remove]');
+  if (!btn) return;
+  const items = STATE.complianceItems || [];
+
+  if (btn.dataset.complianceText) {
+    complianceTextSelected_.clear();
+    complianceTextSelected_.add(btn.dataset.complianceText);
+    document.querySelectorAll('[data-compliance-check]').forEach(cb => { cb.checked = complianceTextSelected_.has(cb.dataset.complianceCheck); });
+    updateComplianceComposer_(true);
+    document.getElementById('compliance-text-composer').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    return;
+  }
+  if (btn.dataset.complianceEdit) {
+    const item = items.find(c => c.id === btn.dataset.complianceEdit);
+    if (item) startComplianceEdit_(item);
+    return;
+  }
+  if (btn.dataset.complianceRenew) {
+    const item = items.find(c => c.id === btn.dataset.complianceRenew);
+    if (!item) return;
+    const label = `${item.subject_name} ${item.item_type}`;
+    if (!confirm(`Mark ${label} as renewed?\n\nIts due date moves forward (${(COMPLIANCE_REPEAT_LABELS_[item.repeat] || '').toLowerCase()}) and its email reminders start over.`)) return;
+    btn.disabled = true;
+    const result = await postAction('renewComplianceItem', { id: item.id });
+    btn.disabled = false;
+    const st = document.getElementById('compliance-list-status');
+    st.style.display = 'block';
+    if (result.success) {
+      st.textContent = `✅ ${label} renewed — next due ${fmtUsDateStr_(result.due_date)}.`;
+      loadData();
+    } else {
+      st.textContent = 'Could not renew: ' + (result.error || 'unknown error');
+    }
+    return;
+  }
+  if (btn.dataset.complianceRemove) {
+    if (!confirm('Remove this compliance item?')) return;
+    complianceTextSelected_.delete(btn.dataset.complianceRemove);
+    if (complianceEditingId_ === btn.dataset.complianceRemove) resetComplianceForm_();
+    await postAction('deleteComplianceItem', { id: btn.dataset.complianceRemove });
+    loadData();
+  }
+});
+document.getElementById('compliance-list').addEventListener('change', (e) => {
+  const cb = e.target.closest('input[data-compliance-check]');
+  if (!cb) return;
+  if (cb.checked) complianceTextSelected_.add(cb.dataset.complianceCheck); else complianceTextSelected_.delete(cb.dataset.complianceCheck);
+  updateComplianceComposer_(true);
+});
+
+// ---- Add / edit form ----
+function resetComplianceForm_() {
+  complianceEditingId_ = null;
+  complianceEditingDoc_ = '';
+  document.getElementById('compliance-due-date').value = '';
+  document.getElementById('compliance-notes').value = '';
+  document.getElementById('compliance-item-custom').value = '';
+  document.getElementById('compliance-repeat').value = '';
+  document.getElementById('compliance-doc-input').value = '';
+  document.getElementById('compliance-edit-banner').style.display = 'none';
+  document.getElementById('compliance-doc-label').textContent = 'Attach Document (optional)';
+  document.getElementById('compliance-save-btn').textContent = 'Save Compliance Item';
+  populateComplianceItemTypes_('');
+}
+
+function startComplianceEdit_(item) {
+  complianceEditingId_ = item.id;
+  complianceEditingDoc_ = item.document_url || '';
+  document.getElementById('compliance-subject-type').value = item.subject_type === 'driver' ? 'driver' : 'truck';
+  populateComplianceSubjectNames_(item.subject_name);
+  populateComplianceItemTypes_(item.item_type);
+  const typeSel = document.getElementById('compliance-item-type');
+  if (typeSel.value !== item.item_type) { // not in the list (shouldn't happen) — fall back to the free-text box
+    typeSel.value = COMPLIANCE_OTHER_VALUE_;
+    document.getElementById('compliance-item-custom').value = item.item_type;
+    updateComplianceCustomVisibility_();
+  }
+  document.getElementById('compliance-due-date').value = item.due_date || '';
+  document.getElementById('compliance-repeat').value = item.repeat || '';
+  document.getElementById('compliance-notes').value = item.notes || '';
+  document.getElementById('compliance-doc-input').value = '';
+  document.getElementById('compliance-doc-label').textContent = item.document_url
+    ? 'Replace Document (leave empty to keep the current one)' : 'Attach Document (optional)';
+  document.getElementById('compliance-edit-label').textContent = `✏️ Editing ${item.subject_name} · ${item.item_type}`;
+  document.getElementById('compliance-edit-banner').style.display = 'flex';
+  document.getElementById('compliance-save-btn').textContent = 'Save Changes';
+  const st = document.getElementById('compliance-save-status');
+  st.style.display = 'none';
+  document.getElementById('compliance-form-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+document.getElementById('compliance-cancel-edit-btn').addEventListener('click', resetComplianceForm_);
 
 document.getElementById('compliance-save-btn').addEventListener('click', async () => {
   const status = document.getElementById('compliance-save-status');
   const subject_type = document.getElementById('compliance-subject-type').value;
   const subject_name = document.getElementById('compliance-subject-name').value;
-  const item_type = document.getElementById('compliance-item-type').value;
+  let item_type = document.getElementById('compliance-item-type').value;
   const due_date = document.getElementById('compliance-due-date').value;
+  const repeat = document.getElementById('compliance-repeat').value;
   const notes = document.getElementById('compliance-notes').value.trim();
   const fileInput = document.getElementById('compliance-doc-input');
 
   if (!subject_name) { alert(`Please select a ${subject_type === 'driver' ? 'driver' : 'truck'}.`); return; }
+  if (item_type === COMPLIANCE_OTHER_VALUE_) {
+    item_type = document.getElementById('compliance-item-custom').value.trim();
+    if (!item_type) { alert('Type the name of the item (for example "Hazmat endorsement").'); document.getElementById('compliance-item-custom').focus(); return; }
+  }
   if (!due_date) { alert('Please set a due date.'); return; }
 
   const btn = document.getElementById('compliance-save-btn');
@@ -2351,7 +2598,7 @@ document.getElementById('compliance-save-btn').addEventListener('click', async (
   status.style.display = 'block';
   status.textContent = 'Saving…';
 
-  let document_url = '';
+  let document_url = complianceEditingDoc_; // editing keeps the current document unless a new one is chosen
   const file = fileInput.files && fileInput.files[0];
   if (file) {
     status.textContent = 'Uploading document…';
@@ -2366,21 +2613,158 @@ document.getElementById('compliance-save-btn').addEventListener('click', async (
     if (upload.success) {
       document_url = upload.url;
     } else {
-      status.textContent = 'Could not upload the document, saving without it: ' + (upload.error || 'unknown error');
+      status.textContent = 'Could not upload the document, saving without a new one: ' + (upload.error || 'unknown error');
     }
   }
 
-  const result = await postAction('saveComplianceItem', { subject_type, subject_name, item_type, due_date, notes, document_url });
+  const wasEditing = !!complianceEditingId_;
+  const payload = { subject_type, subject_name, item_type, due_date, repeat, notes, document_url };
+  if (complianceEditingId_) payload.id = complianceEditingId_;
+  const result = await postAction('saveComplianceItem', payload);
   btn.disabled = false;
   if (result.success) {
-    status.textContent = '✅ Saved.';
-    document.getElementById('compliance-due-date').value = '';
-    document.getElementById('compliance-notes').value = '';
-    fileInput.value = '';
+    resetComplianceForm_();
+    status.textContent = wasEditing ? '✅ Changes saved.' : '✅ Saved.';
     loadData();
   } else {
     status.textContent = 'Save failed: ' + (result.error || 'unknown error');
   }
+});
+
+// ---- Text message composer — pick which items to text about, edit the words, pick who gets it ----
+function buildComplianceTextMessage_(items) {
+  const line = c => {
+    const when = complianceWhenPhrase_(c);
+    return `${c.subject_name} ${c.item_type} — due ${fmtUsDateStr_(c.due_date)}${when ? ' (' + when + ')' : ''}`;
+  };
+  if (items.length === 1) return `EA reminder: ${line(items[0])}.`;
+  return `EA reminders:\n${items.map(c => '• ' + line(c)).join('\n')}`;
+}
+
+function updateComplianceComposer_(rebuildText) {
+  const box = document.getElementById('compliance-text-composer');
+  const selected = (STATE.complianceItems || []).filter(c => complianceTextSelected_.has(c.id));
+  if (!selected.length) { box.style.display = 'none'; return; }
+  box.style.display = 'block';
+  const ta = document.getElementById('compliance-text-body');
+  if (rebuildText || !ta.value) ta.value = buildComplianceTextMessage_(selected);
+
+  const contacts = (STATE.alertContacts || []).filter(c => c.active && c.phone);
+  document.getElementById('compliance-text-recipients').innerHTML =
+    contacts.map(c => `<button type="button" class="btn btn-sm" data-sms-phone="${escapeHtml(c.phone)}">📲 Text ${escapeHtml(c.name)}</button>`).join('')
+    + '<button type="button" class="btn btn-sm" data-sms-choose="1">📲 Choose who in Messages…</button>'
+    + '<button type="button" class="btn btn-sm" data-sms-copy="1">📋 Copy</button>'
+    + '<button type="button" class="btn btn-sm" data-sms-close="1">Close</button>';
+}
+
+document.getElementById('compliance-text-recipients').addEventListener('click', async (e) => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  const ta = document.getElementById('compliance-text-body');
+  const msgStatus = document.getElementById('compliance-text-status');
+  msgStatus.textContent = '';
+  if (btn.dataset.smsClose) {
+    complianceTextSelected_.clear();
+    document.querySelectorAll('[data-compliance-check]').forEach(cb => { cb.checked = false; });
+    updateComplianceComposer_(false);
+    return;
+  }
+  const message = ta.value.trim();
+  if (!message) { alert('The message is empty — type something to send.'); return; }
+  if (btn.dataset.smsPhone) {
+    const href = buildSmsHref(btn.dataset.smsPhone, message);
+    if (href) window.location.href = href;
+  } else if (btn.dataset.smsChoose) {
+    window.location.href = buildSmsHrefNoRecipient_(message);
+  } else if (btn.dataset.smsCopy) {
+    try {
+      await navigator.clipboard.writeText(message);
+    } catch (err) {
+      const tmp = document.createElement('textarea');
+      tmp.value = message;
+      document.body.appendChild(tmp);
+      tmp.select();
+      document.execCommand('copy');
+      tmp.remove();
+    }
+    msgStatus.textContent = '📋 Copied';
+  }
+});
+
+document.getElementById('compliance-select-due-btn').addEventListener('click', () => {
+  complianceTextSelected_.clear();
+  (STATE.complianceItems || []).forEach(c => { if (c.status === 'red' || c.status === 'amber') complianceTextSelected_.add(c.id); });
+  document.querySelectorAll('[data-compliance-check]').forEach(cb => { cb.checked = complianceTextSelected_.has(cb.dataset.complianceCheck); });
+  if (!complianceTextSelected_.size) alert('Nothing is due soon or overdue right now.');
+  updateComplianceComposer_(true);
+});
+document.getElementById('compliance-select-clear-btn').addEventListener('click', () => {
+  complianceTextSelected_.clear();
+  document.querySelectorAll('[data-compliance-check]').forEach(cb => { cb.checked = false; });
+  updateComplianceComposer_(false);
+});
+
+// ---- Email reminders setup ----
+function renderComplianceReminderSummary_() {
+  const email = (STATE.complianceSettings && STATE.complianceSettings.email) || '';
+  const el = document.getElementById('compliance-reminder-summary');
+  el.innerHTML = email
+    ? `📧 Email reminders go to <strong>${escapeHtml(email)}</strong> at 30, 15 and 5 days before each due date.`
+    : '⚠️ No reminder email saved yet — add one under <strong>Email Reminders</strong> below so reminders can go out.';
+  const input = document.getElementById('compliance-email-input');
+  if (document.activeElement !== input) input.value = email;
+}
+
+let complianceStatusCheckedAt_ = 0;
+async function refreshComplianceReminderStatus_(force) {
+  if (!force && Date.now() - complianceStatusCheckedAt_ < 60000) return;
+  complianceStatusCheckedAt_ = Date.now();
+  const el = document.getElementById('compliance-trigger-status');
+  const r = await postAction('complianceReminderStatus', {});
+  if (r.error) { el.textContent = 'Could not check the daily reminder job: ' + r.error; return; }
+  if (r.trigger_on === true) {
+    el.textContent = '✅ Daily check is ON (runs every morning around 7 AM). ' + (r.last_run ? 'Last check: ' + r.last_run + '.' : 'It hasn\'t run yet.');
+  } else if (r.trigger_on === false) {
+    el.textContent = '⚠️ The daily check is NOT turned on yet — in Apps Script, pick "setupComplianceReminders" and press Run once.';
+  } else {
+    el.textContent = 'Could not check whether the daily job is on — Apps Script may need to be re-authorized (run "setupComplianceReminders" once).';
+  }
+}
+document.querySelector('.tab[data-panel="panel-compliance"]').addEventListener('click', () => refreshComplianceReminderStatus_(false));
+
+document.getElementById('compliance-email-save-btn').addEventListener('click', async () => {
+  const status = document.getElementById('compliance-email-status');
+  const btn = document.getElementById('compliance-email-save-btn');
+  const email = document.getElementById('compliance-email-input').value.trim();
+  btn.disabled = true;
+  status.textContent = 'Saving…';
+  const result = await postAction('saveComplianceSettings', { email });
+  btn.disabled = false;
+  if (result.success) {
+    STATE.complianceSettings = { email: result.email || '' };
+    document.getElementById('compliance-email-input').value = result.email || '';
+    renderComplianceReminderSummary_();
+    status.textContent = result.email ? '✅ Saved — reminders will go to ' + result.email + '. Tap "Send Test Email" to check it arrives.' : '✅ Email removed — no reminders will be sent.';
+    refreshComplianceReminderStatus_(true);
+  } else {
+    status.textContent = 'Could not save: ' + (result.error || 'unknown error');
+  }
+});
+
+document.getElementById('compliance-email-test-btn').addEventListener('click', async () => {
+  const status = document.getElementById('compliance-email-status');
+  const btn = document.getElementById('compliance-email-test-btn');
+  if (!((STATE.complianceSettings && STATE.complianceSettings.email) || '')) {
+    status.textContent = 'Save an email address first, then send the test.';
+    return;
+  }
+  btn.disabled = true;
+  status.textContent = 'Sending test email…';
+  const result = await postAction('sendComplianceTestEmail', {});
+  btn.disabled = false;
+  status.textContent = result.success
+    ? '✅ Test email sent to ' + result.sent_to + ' — check the inbox (and spam folder the first time).'
+    : 'Could not send: ' + (result.error || 'unknown error');
 });
 
 function renderCitations() {
