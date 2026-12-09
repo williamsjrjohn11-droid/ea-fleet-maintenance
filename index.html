@@ -126,6 +126,8 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
 .field-input{width:100%;background:var(--surface2);border:1px solid var(--border2);border-radius:var(--radius);color:var(--text);font-family:'Barlow',sans-serif;font-size:14px;padding:10px 12px;}
 .field-input:focus{outline:none;border-color:var(--accent);}
 .field-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.truck-info-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
+@media (max-width:640px){.truck-info-grid{grid-template-columns:1fr 1fr;}}
 .part-row{display:grid;grid-template-columns:1fr 2fr 1fr auto;gap:8px;margin-bottom:8px;align-items:center;}
 .part-row input{background:var(--surface2);border:1px solid var(--border2);border-radius:var(--radius);color:var(--text);font-family:'Barlow',sans-serif;font-size:13px;padding:8px 10px;width:100%;}
 .part-remove-btn{background:none;border:none;color:var(--red);font-size:18px;cursor:pointer;padding:4px 8px;line-height:1;}
@@ -625,8 +627,8 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
   <!-- ==================== TRUCKS (VIN) ==================== -->
   <div id="panel-trucks" class="panel">
     <div class="card">
-      <div class="card-title">Fleet — VIN Numbers</div>
-      <p style="font-size:13px;color:var(--text2);margin-bottom:16px;">Truck number, status and driver come from LoadTracker. VIN is managed here — save each one once and it's remembered for every future entry.</p>
+      <div class="card-title">Fleet — Vehicle Info</div>
+      <p style="font-size:13px;color:var(--text2);margin-bottom:16px;">Truck numbers come from LoadTracker. VIN, color, tag #, year, make and model are managed here — save each truck once and it's remembered. Tap <strong>Text Info</strong> to open your phone's Messages with that truck's details filled in (pick who to send it to, then hit send — nothing is sent automatically).</p>
       <div id="trucks-vin-list"></div>
     </div>
   </div>
@@ -2144,28 +2146,122 @@ function renderTrucksVinList() {
     list.innerHTML = '<div style="font-size:13px;color:var(--text3);">No trucks found — add trucks in LoadTracker first.</div>';
     return;
   }
+  const fieldInput = (t, key, label, placeholder, extra) => `
+    <div class="field-group" style="margin-bottom:0;${extra || ''}">
+      <label class="field-label">${label}</label>
+      <input type="text" class="field-input truck-info-input" data-truck="${escapeHtml(t.truck_number)}" data-field="${key}" value="${escapeHtml(t[key] || '')}" placeholder="${placeholder}">
+    </div>`;
+
+  // Driver name is intentionally left off — this is vehicle info only, so it
+  // can be texted to an insurance agent, tow company, etc. as-is.
   list.innerHTML = trucks.map(t => `
-    <div class="field-row" style="align-items:flex-end;border-bottom:1px solid var(--border);padding-bottom:14px;margin-bottom:14px;">
-      <div class="field-group" style="margin-bottom:0;">
-        <label class="field-label">${escapeHtml(t.truck_number)}${t.assigned_driver ? ' — ' + escapeHtml(t.assigned_driver) : ''}</label>
-        <input type="text" class="field-input truck-vin-input" data-truck="${escapeHtml(t.truck_number)}" value="${escapeHtml(t.vin || '')}" placeholder="17-character VIN">
+    <div class="truck-info-block" data-truck="${escapeHtml(t.truck_number)}" style="border-bottom:1px solid var(--border);padding-bottom:16px;margin-bottom:16px;">
+      <div style="font-size:15px;font-weight:700;margin-bottom:10px;">${escapeHtml(t.truck_number)}</div>
+      <div class="field-group">
+        <label class="field-label">VIN</label>
+        <input type="text" class="field-input truck-info-input" data-truck="${escapeHtml(t.truck_number)}" data-field="vin" value="${escapeHtml(t.vin || '')}" placeholder="17-character VIN">
       </div>
-      <div class="field-group" style="margin-bottom:0;flex:0 0 auto;">
-        <button type="button" class="btn btn-sm truck-vin-save-btn" data-truck="${escapeHtml(t.truck_number)}">Save</button>
+      <div class="truck-info-grid">
+        ${fieldInput(t, 'color', 'Color', 'White')}
+        ${fieldInput(t, 'tag', 'Tag #', 'License plate')}
+        ${fieldInput(t, 'year', 'Year', '2019')}
+        ${fieldInput(t, 'make', 'Make', 'Freightliner')}
+        ${fieldInput(t, 'model', 'Model', 'Cascadia')}
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px;">
+        <button type="button" class="btn btn-sm btn-green truck-info-save-btn" data-truck="${escapeHtml(t.truck_number)}">Save</button>
+        <button type="button" class="btn btn-sm truck-info-text-btn" data-truck="${escapeHtml(t.truck_number)}">📲 Text Info</button>
+        <button type="button" class="btn btn-sm truck-info-copy-btn" data-truck="${escapeHtml(t.truck_number)}">Copy</button>
+        <span class="truck-info-status" data-truck="${escapeHtml(t.truck_number)}" style="font-size:12px;color:var(--text2);"></span>
       </div>
     </div>
   `).join('');
 
-  list.querySelectorAll('.truck-vin-save-btn').forEach(btn => {
+  const readBlock = (truck) => {
+    const info = {};
+    list.querySelectorAll(`.truck-info-input[data-truck="${CSS.escape(truck)}"]`).forEach(inp => {
+      info[inp.getAttribute('data-field')] = inp.value.trim();
+    });
+    return info;
+  };
+  const statusEl = (truck) => list.querySelector(`.truck-info-status[data-truck="${CSS.escape(truck)}"]`);
+
+  list.querySelectorAll('.truck-info-save-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
       const truck = btn.getAttribute('data-truck');
-      const input = list.querySelector(`.truck-vin-input[data-truck="${CSS.escape(truck)}"]`);
-      const vin = input ? input.value.trim() : '';
-      const result = await postAction('saveTruckVin', { truck_number: truck, vin });
-      if (result.success) { loadData(); }
-      else alert('Save failed: ' + (result.error || 'unknown error'));
+      const info = readBlock(truck);
+      const status = statusEl(truck);
+      btn.disabled = true;
+      status.textContent = 'Saving…';
+      const result = await postAction('saveTruckInfo', { truck_number: truck, ...info });
+      btn.disabled = false;
+      if (result.success) {
+        // Update the in-memory copy instead of reloading everything, so the
+        // "Saved" confirmation stays on screen next to the button you pressed.
+        const t = (STATE.trucks || []).find(x => x.truck_number === truck);
+        if (t) {
+          Object.assign(t, info);
+          t.vin = (t.vin || '').toUpperCase();
+          t.tag = (t.tag || '').toUpperCase();
+        }
+        status.textContent = '✅ Saved';
+      } else {
+        status.textContent = 'Save failed: ' + (result.error || 'unknown error');
+      }
     });
   });
+
+  list.querySelectorAll('.truck-info-text-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const truck = btn.getAttribute('data-truck');
+      const message = buildTruckInfoMessage_(truck, readBlock(truck));
+      if (!message) { alert('Nothing filled in yet for ' + truck + ' — add some details first.'); return; }
+      window.location.href = buildSmsHrefNoRecipient_(message);
+    });
+  });
+
+  list.querySelectorAll('.truck-info-copy-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const truck = btn.getAttribute('data-truck');
+      const message = buildTruckInfoMessage_(truck, readBlock(truck));
+      const status = statusEl(truck);
+      if (!message) { alert('Nothing filled in yet for ' + truck + ' — add some details first.'); return; }
+      try {
+        await navigator.clipboard.writeText(message);
+      } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = message;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      status.textContent = '📋 Copied';
+    });
+  });
+}
+
+// Plain-text summary of one truck's vehicle info for texting/copying. Blank
+// fields are skipped so a truck with only a VIN saved still makes a clean
+// message instead of a list of empty labels. Returns '' if nothing is filled.
+function buildTruckInfoMessage_(truck, info) {
+  const lines = [];
+  if (info.vin) lines.push('VIN: ' + info.vin.toUpperCase());
+  if (info.color) lines.push('Color: ' + info.color);
+  if (info.tag) lines.push('Tag #: ' + info.tag.toUpperCase());
+  const ymm = [info.year, info.make, info.model].filter(Boolean).join(' ');
+  if (ymm) lines.push('Year/Make/Model: ' + ymm);
+  if (!lines.length) return '';
+  return `${truck}\n${lines.join('\n')}`;
+}
+
+// Same sms: link as the Text Alert button, but with no recipient — Messages
+// opens with the text filled in and you pick who it goes to (insurance agent,
+// tow company, a driver, etc.). iOS wants "&body=" after an empty number,
+// Android wants "?body=".
+function buildSmsHrefNoRecipient_(message) {
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+  return `sms:${isIOS ? '&' : '?'}body=${encodeURIComponent(message)}`;
 }
 
 // ---- Compliance — licenses/registration/insurance with a hard due date ----
