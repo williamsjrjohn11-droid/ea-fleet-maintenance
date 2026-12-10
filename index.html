@@ -128,6 +128,12 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
 .field-row{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
 .truck-info-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;}
 @media (max-width:640px){.truck-info-grid{grid-template-columns:1fr 1fr;}}
+.truck-photo-wrap{display:flex;gap:14px;align-items:center;margin-bottom:14px;}
+.truck-photo-thumb{width:128px;height:96px;object-fit:cover;border-radius:var(--radius);border:1px solid var(--border2);background:var(--surface2);display:block;}
+.truck-photo-empty{width:128px;height:96px;border:1px dashed var(--border2);border-radius:var(--radius);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;color:var(--text3);flex-shrink:0;}
+.truck-photo-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0;}
+.truck-photo-status{flex-basis:100%;font-size:12px;color:var(--text2);}
+.truck-photo-link{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text2);cursor:pointer;}
 .compliance-composer{background:var(--surface2);border:1px solid var(--accent);border-radius:var(--radius-lg);padding:14px;margin-bottom:16px;}
 .compliance-composer textarea{font-family:'Barlow',sans-serif;font-size:14px;line-height:1.5;resize:vertical;}
 .compliance-row{align-items:flex-start;}
@@ -2242,6 +2248,33 @@ document.getElementById('vendor-save-btn').addEventListener('click', async () =>
 
 // ---- Citations ----
 // ---- Trucks / VIN ----
+// Link to open a truck's photo full-size (Drive viewer) / small thumbnail for the card.
+function truckPhotoViewUrl_(url) {
+  const id = driveFileId_(url);
+  return id ? `https://drive.google.com/file/d/${id}/view` : url;
+}
+function truckPhotoThumbUrl_(url) {
+  const id = driveFileId_(url);
+  return id ? `https://drive.google.com/thumbnail?id=${id}&sz=w400` : url;
+}
+// The photo picture + its buttons for one truck. Kept separate from the rest of
+// the card so adding/removing a photo can redraw just this part — it must not
+// wipe VIN/color/tag text that's been typed but not saved yet.
+function truckPhotoHtml_(t) {
+  const truck = escapeHtml(t.truck_number);
+  const has = !!t.photo_url;
+  return `
+    ${has
+      ? `<a href="${escapeHtml(truckPhotoViewUrl_(t.photo_url))}" target="_blank" rel="noopener" title="Open full size"><img class="truck-photo-thumb" src="${escapeHtml(truckPhotoThumbUrl_(t.photo_url))}" alt="Photo of ${truck}" loading="lazy"></a>`
+      : '<div class="truck-photo-empty"><span style="font-size:22px;">📷</span><span>No photo yet</span></div>'}
+    <div class="truck-photo-actions">
+      <button type="button" class="btn btn-sm truck-photo-pick-btn" data-truck="${truck}">📷 ${has ? 'Change Photo' : 'Add Photo'}</button>
+      ${has ? `<button type="button" class="btn btn-sm btn-red truck-photo-remove-btn" data-truck="${truck}">Remove</button>` : ''}
+      <input type="file" accept="image/*" class="truck-photo-input" data-truck="${truck}" style="display:none;">
+      <div class="truck-photo-status" data-truck="${truck}"></div>
+    </div>`;
+}
+
 function renderTrucksVinList() {
   const list = document.getElementById('trucks-vin-list');
   const trucks = STATE.trucks || [];
@@ -2260,6 +2293,7 @@ function renderTrucksVinList() {
   list.innerHTML = trucks.map(t => `
     <div class="truck-info-block" data-truck="${escapeHtml(t.truck_number)}" style="border-bottom:1px solid var(--border);padding-bottom:16px;margin-bottom:16px;">
       <div style="font-size:15px;font-weight:700;margin-bottom:10px;">${escapeHtml(t.truck_number)}</div>
+      <div class="truck-photo-wrap" data-truck="${escapeHtml(t.truck_number)}">${truckPhotoHtml_(t)}</div>
       <div class="field-group">
         <label class="field-label">VIN</label>
         <input type="text" class="field-input truck-info-input" data-truck="${escapeHtml(t.truck_number)}" data-field="vin" value="${escapeHtml(t.vin || '')}" placeholder="17-character VIN">
@@ -2275,6 +2309,7 @@ function renderTrucksVinList() {
         <button type="button" class="btn btn-sm btn-green truck-info-save-btn" data-truck="${escapeHtml(t.truck_number)}">Save</button>
         <button type="button" class="btn btn-sm truck-info-text-btn" data-truck="${escapeHtml(t.truck_number)}">📲 Text Info</button>
         <button type="button" class="btn btn-sm truck-info-copy-btn" data-truck="${escapeHtml(t.truck_number)}">Copy</button>
+        <label class="truck-photo-link truck-photo-link-wrap" data-truck="${escapeHtml(t.truck_number)}" style="${t.photo_url ? '' : 'display:none;'}"><input type="checkbox" class="truck-photo-link-check" data-truck="${escapeHtml(t.truck_number)}" checked> Include photo link</label>
         <span class="truck-info-status" data-truck="${escapeHtml(t.truck_number)}" style="font-size:12px;color:var(--text2);"></span>
       </div>
     </div>
@@ -2288,6 +2323,82 @@ function renderTrucksVinList() {
     return info;
   };
   const statusEl = (truck) => list.querySelector(`.truck-info-status[data-truck="${CSS.escape(truck)}"]`);
+  const truckByNumber = (truck) => (STATE.trucks || []).find(x => x.truck_number === truck);
+  // The photo link goes into the text only when the truck has a photo and the box is ticked.
+  const photoLinkFor_ = (truck) => {
+    const t = truckByNumber(truck);
+    const box = list.querySelector(`.truck-photo-link-check[data-truck="${CSS.escape(truck)}"]`);
+    return (t && t.photo_url && box && box.checked) ? truckPhotoViewUrl_(t.photo_url) : '';
+  };
+  const redrawPhoto = (truck) => {
+    const t = truckByNumber(truck);
+    const wrap = list.querySelector(`.truck-photo-wrap[data-truck="${CSS.escape(truck)}"]`);
+    if (t && wrap) wrap.innerHTML = truckPhotoHtml_(t);
+    const linkWrap = list.querySelector(`.truck-photo-link-wrap[data-truck="${CSS.escape(truck)}"]`);
+    if (linkWrap) linkWrap.style.display = (t && t.photo_url) ? '' : 'none';
+  };
+  const photoStatus = (truck, msg) => {
+    const el = list.querySelector(`.truck-photo-status[data-truck="${CSS.escape(truck)}"]`);
+    if (el) el.textContent = msg;
+  };
+  // Saves just the photo link (VIN etc. are untouched) and reports back.
+  const savePhotoUrl = async (truck, url) => {
+    const result = await postAction('saveTruckInfo', { truck_number: truck, photo_url: url });
+    if (!result.success) return { ok: false, msg: 'Could not save: ' + (result.error || 'unknown error') };
+    // An older Code.gs ignores photo_url and doesn't echo it back — say so instead of pretending.
+    if (result.photo_url === undefined) return { ok: false, msg: 'Saved nothing — update the Apps Script to the latest version (v24), then try again.' };
+    const t = truckByNumber(truck);
+    if (t) t.photo_url = url;
+    return { ok: true };
+  };
+
+  // renderTrucksVinList() runs again after every reload, but #trucks-vin-list itself is the
+  // same element — attach these two delegated listeners only once or they'd stack up.
+  if (!list.dataset.photoBound) {
+  list.dataset.photoBound = '1';
+  list.addEventListener('click', async (e) => {
+    const pick = e.target.closest('.truck-photo-pick-btn');
+    if (pick) {
+      const input = list.querySelector(`.truck-photo-input[data-truck="${CSS.escape(pick.getAttribute('data-truck'))}"]`);
+      if (input) input.click();
+      return;
+    }
+    const rm = e.target.closest('.truck-photo-remove-btn');
+    if (rm) {
+      const truck = rm.getAttribute('data-truck');
+      if (!confirm(`Remove the photo from ${truck}?`)) return;
+      photoStatus(truck, 'Removing…');
+      const r = await savePhotoUrl(truck, '');
+      if (r.ok) { redrawPhoto(truck); photoStatus(truck, 'Photo removed.'); } else { photoStatus(truck, r.msg); }
+    }
+  });
+  list.addEventListener('change', async (e) => {
+    const input = e.target.closest('.truck-photo-input');
+    if (!input) return;
+    const truck = input.getAttribute('data-truck');
+    const file = input.files && input.files[0];
+    if (!file) return;
+    if (!/^image\//.test(file.type)) { photoStatus(truck, 'Please choose a photo (JPG or PNG).'); input.value = ''; return; }
+    photoStatus(truck, 'Uploading photo…');
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const small = await compressImageDataUrl(dataUrl, 1600, 0.85);
+      const upload = await postAction('uploadPhoto', { base64: small, filename: `${truck}-photo-${Date.now()}.jpg` });
+      if (!upload.success) { photoStatus(truck, 'Upload failed: ' + (upload.error || 'unknown error')); input.value = ''; return; }
+      photoStatus(truck, 'Saving…');
+      const r = await savePhotoUrl(truck, upload.url);
+      if (r.ok) { redrawPhoto(truck); photoStatus(truck, '✅ Photo saved'); } else { photoStatus(truck, r.msg); }
+    } catch (err) {
+      photoStatus(truck, 'Upload failed: ' + (err && err.message ? err.message : err));
+    }
+    input.value = '';
+  });
+  }
 
   list.querySelectorAll('.truck-info-save-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
@@ -2317,7 +2428,7 @@ function renderTrucksVinList() {
   list.querySelectorAll('.truck-info-text-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       const truck = btn.getAttribute('data-truck');
-      const message = buildTruckInfoMessage_(truck, readBlock(truck));
+      const message = buildTruckInfoMessage_(truck, readBlock(truck), photoLinkFor_(truck));
       if (!message) { alert('Nothing filled in yet for ' + truck + ' — add some details first.'); return; }
       window.location.href = buildSmsHrefNoRecipient_(message);
     });
@@ -2326,7 +2437,7 @@ function renderTrucksVinList() {
   list.querySelectorAll('.truck-info-copy-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
       const truck = btn.getAttribute('data-truck');
-      const message = buildTruckInfoMessage_(truck, readBlock(truck));
+      const message = buildTruckInfoMessage_(truck, readBlock(truck), photoLinkFor_(truck));
       const status = statusEl(truck);
       if (!message) { alert('Nothing filled in yet for ' + truck + ' — add some details first.'); return; }
       try {
@@ -2347,13 +2458,14 @@ function renderTrucksVinList() {
 // Plain-text summary of one truck's vehicle info for texting/copying. Blank
 // fields are skipped so a truck with only a VIN saved still makes a clean
 // message instead of a list of empty labels. Returns '' if nothing is filled.
-function buildTruckInfoMessage_(truck, info) {
+function buildTruckInfoMessage_(truck, info, photoLink) {
   const lines = [];
   if (info.vin) lines.push('VIN: ' + info.vin.toUpperCase());
   if (info.color) lines.push('Color: ' + info.color);
   if (info.tag) lines.push('Tag #: ' + info.tag.toUpperCase());
   const ymm = [info.year, info.make, info.model].filter(Boolean).join(' ');
   if (ymm) lines.push('Year/Make/Model: ' + ymm);
+  if (photoLink) lines.push('Photo: ' + photoLink);
   if (!lines.length) return '';
   return `${truck}\n${lines.join('\n')}`;
 }
