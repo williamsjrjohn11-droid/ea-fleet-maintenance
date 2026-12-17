@@ -110,6 +110,8 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
 .receipt-thumb{width:54px;height:54px;object-fit:cover;border-radius:var(--radius);border:1px solid var(--border2);flex-shrink:0;display:block;}
 .receipt-thumb-empty{width:54px;height:54px;border-radius:var(--radius);border:1px dashed var(--border2);flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--text3);text-align:center;}
 .attach-photo-cell{cursor:pointer;border-color:var(--accent);color:var(--accent);}
+.cite-doc-cell{width:46px;height:46px;}
+.cite-doc-link{display:flex;align-items:center;gap:6px;color:var(--accent);font-size:12px;text-decoration:none;}
 @media(max-width:600px){
   .nav-title{font-size:15px;}
   .metrics{grid-template-columns:1fr 1fr;}
@@ -1622,6 +1624,13 @@ function driveFileId_(url) {
   return m ? m[1] : null;
 }
 
+// Link that opens a saved document in Google Drive's viewer (the stored "uc?id=" link
+// just downloads the file, which is awkward for a PDF on a phone).
+function driveViewUrl_(url) {
+  const id = driveFileId_(url);
+  return id ? `https://drive.google.com/file/d/${id}/view` : url;
+}
+
 // kind/entryId are only used for the "no photo" case, to offer attaching
 // one after the fact — currently wired up for maintenance invoices, since
 // that's where the PDF-upload bug (fixed server-side now) silently lost
@@ -1637,7 +1646,7 @@ function truckDetailPhotoCell_(url, kind, entryId) {
   }
   const id = driveFileId_(url);
   const thumbSrc = id ? `https://drive.google.com/thumbnail?id=${id}&sz=w200` : url;
-  return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener"><img src="${escapeHtml(thumbSrc)}" loading="lazy" class="receipt-thumb" alt="Receipt photo"></a>`;
+  return `<a href="${escapeHtml(driveViewUrl_(url))}" target="_blank" rel="noopener"><img src="${escapeHtml(thumbSrc)}" loading="lazy" class="receipt-thumb" alt="Receipt photo"></a>`;
 }
 
 // Attaches a photo to an existing maintenance record after the fact (see
@@ -3051,13 +3060,56 @@ document.getElementById('compliance-email-test-btn').addEventListener('click', a
     : 'Could not send: ' + (result.error || 'unknown error');
 });
 
+// The citation's uploaded document: a small preview that opens it full-size in Drive,
+// or an "Attach" button when none was saved (older entries, or an upload that failed).
+function citationDocCell_(c) {
+  if (c.citation_photo_url) {
+    const id = driveFileId_(c.citation_photo_url);
+    const thumb = id ? `https://drive.google.com/thumbnail?id=${id}&sz=w200` : c.citation_photo_url;
+    return `<a href="${escapeHtml(driveViewUrl_(c.citation_photo_url))}" target="_blank" rel="noopener" title="Open the citation document"><img src="${escapeHtml(thumb)}" loading="lazy" class="receipt-thumb cite-doc-cell" alt="Citation document"></a>`;
+  }
+  return `<label class="receipt-thumb-empty attach-photo-cell cite-doc-cell" title="Attach the citation photo or PDF">📎 Attach<input type="file" accept="image/*,application/pdf" style="display:none;" data-attach-citation-input="${escapeHtml(c.id)}"></label>`;
+}
+
+// Attach a document to an existing citation after the fact: upload it, then re-save the
+// citation (saveCitation updates by id, so this changes the row instead of adding one).
+async function attachCitationDocument_(citationId, file) {
+  if (!file) return;
+  const cell = document.querySelector(`[data-attach-citation-input="${CSS.escape(citationId)}"]`)?.closest('.attach-photo-cell');
+  if (cell) { cell.textContent = 'Uploading…'; cell.style.pointerEvents = 'none'; }
+  const entry = (STATE.citations || []).find(c => c.id === citationId);
+  if (!entry) { alert('Could not find that citation anymore — refresh and try again.'); renderCitations(); return; }
+  try {
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+    const finalDataUrl = file.type !== 'application/pdf' ? await compressImageDataUrl(dataUrl, 1600, 0.85) : dataUrl;
+    const upload = await postAction('uploadPhoto', { base64: finalDataUrl, filename: file.name || `citation-${citationId}.jpg` });
+    if (!upload.success) { alert('Could not upload that document: ' + (upload.error || 'unknown error')); renderCitations(); return; }
+    const saved = await postAction('saveCitation', { ...entry, citation_photo_url: upload.url });
+    if (!saved.success) { alert('Document uploaded but could not be attached: ' + (saved.error || 'unknown error')); renderCitations(); return; }
+    entry.citation_photo_url = upload.url;
+  } catch (err) {
+    alert('Could not attach the document: ' + (err && err.message ? err.message : err));
+  }
+  renderCitations();
+}
+document.getElementById('citations-list').addEventListener('change', (e) => {
+  const input = e.target.closest('[data-attach-citation-input]');
+  if (input && input.files && input.files[0]) attachCitationDocument_(input.dataset.attachCitationInput, input.files[0]);
+});
+
 function renderCitations() {
   const list = document.getElementById('citations-list');
   const rows = STATE.citations || [];
   if (!rows.length) { list.innerHTML = '<div style="font-size:13px;color:var(--text3);">No citations logged.</div>'; return; }
   const sorted = [...rows].sort((a, b) => new Date(b.date) - new Date(a.date));
-  list.innerHTML = `<div class="swipe-hint">← swipe to see more →</div><div class="table-wrap"><table><thead><tr><th>Truck</th><th>Driver</th><th>Date</th><th>County</th><th>Violation</th><th>Fine</th><th>Status</th><th></th></tr></thead><tbody>${
+  list.innerHTML = `<div class="swipe-hint">← swipe to see more →</div><div class="table-wrap"><table><thead><tr><th>Document</th><th>Truck</th><th>Driver</th><th>Date</th><th>County</th><th>Violation</th><th>Fine</th><th>Status</th><th></th></tr></thead><tbody>${
     sorted.map(c => `<tr>
+      <td>${citationDocCell_(c)}</td>
       <td>${escapeHtml(c.truck_number)}</td><td>${escapeHtml(c.driver || '')}</td><td>${escapeHtml(c.date || '')}</td>
       <td>${escapeHtml(c.county || '')}</td><td>${escapeHtml(c.violation || '')}</td><td>$${fmtMoney_(c.fine_amount)}</td>
       <td>${c.action_complete ? '<span class="dot green"></span> Complete' : '<span class="dot amber"></span> Open'}</td>
@@ -3087,12 +3139,15 @@ document.getElementById('citation-save-btn').addEventListener('click', async () 
     action_complete: document.getElementById('citation-complete').checked,
     notes: document.getElementById('citation-notes').value.trim()
   };
+  let uploadFailed = false;
   if (window._citationPhotoDataUrl) {
     const upload = await postAction('uploadPhoto', { base64: window._citationPhotoDataUrl, filename: `citation-${truck_number}-${payload.date}.jpg` });
     if (upload.url) payload.citation_photo_url = upload.url;
+    else uploadFailed = true;
   }
   const result = await postAction('saveCitation', payload);
   if (result.success) {
+    if (uploadFailed) alert('The citation was saved, but its photo/PDF could not be uploaded. Tap the 📎 Attach button on that row to add it again.');
     ['citation-county','citation-violation','citation-fine','citation-notes'].forEach(id => document.getElementById(id).value = '');
     document.getElementById('citation-driver-select').value = '';
     document.getElementById('citation-driver-other').value = '';
