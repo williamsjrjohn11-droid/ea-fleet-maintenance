@@ -1809,6 +1809,27 @@ function driveFileId_(url) {
   return m ? m[1] : null;
 }
 
+// If Google's thumbnail doesn't load (it can lag right after an upload, or be blocked), try
+// the other preview address once, then show a plain "Open" chip so there's never a broken image.
+function docThumbImg_(url, cls, alt) {
+  const id = driveFileId_(url);
+  const src = id ? `https://drive.google.com/thumbnail?id=${id}&sz=w200` : url;
+  return `<img src="${escapeHtml(src)}" data-fb-id="${escapeHtml(id || '')}" data-fb="0" loading="lazy" class="${cls}" alt="${escapeHtml(alt)}" onerror="docImgFallback_(this)">`;
+}
+function docImgFallback_(img) {
+  const id = img.dataset.fbId;
+  if (img.dataset.fb === '0' && id) {
+    img.dataset.fb = '1';
+    img.src = 'https://lh3.googleusercontent.com/d/' + id + '=w200';
+    return;
+  }
+  const chip = document.createElement('span');
+  chip.className = 'receipt-thumb-empty cite-doc-cell';
+  chip.style.color = 'var(--accent)';
+  chip.textContent = '📄 Open';
+  img.replaceWith(chip);
+}
+
 // Link that opens a saved document in Google Drive's viewer (the stored "uc?id=" link
 // just downloads the file, which is awkward for a PDF on a phone).
 function driveViewUrl_(url) {
@@ -1829,9 +1850,7 @@ function truckDetailPhotoCell_(url, kind, entryId) {
     }
     return `<div class="receipt-thumb-empty">No photo</div>`;
   }
-  const id = driveFileId_(url);
-  const thumbSrc = id ? `https://drive.google.com/thumbnail?id=${id}&sz=w200` : url;
-  return `<a href="${escapeHtml(driveViewUrl_(url))}" target="_blank" rel="noopener"><img src="${escapeHtml(thumbSrc)}" loading="lazy" class="receipt-thumb" alt="Receipt photo"></a>`;
+  return `<a href="${escapeHtml(driveViewUrl_(url))}" target="_blank" rel="noopener">${docThumbImg_(url, 'receipt-thumb', 'Receipt photo')}</a>`;
 }
 
 // Attaches a photo to an existing maintenance record after the fact (see
@@ -1968,11 +1987,12 @@ document.getElementById('truck-detail-body').addEventListener('change', (e) => {
 // Profile (phone, company, truck, insurance, CDL #) lives on the Drivers sheet. The three dated
 // documents live in ComplianceItems as driver items, so reminders/alerts need no extra setup.
 const DRIVER_DOCS_ = [
-  { key: 'cdl', item_type: 'CDL', label: 'CDL (license)', dateLabel: 'Expires', repeat: '' },
-  { key: 'med', item_type: 'Medical Card (DOT Physical)', label: 'Medical card', dateLabel: 'Expires', repeat: 'biennial' },
+  { key: 'cdl', item_type: 'CDL', label: 'CDL (license)', dateLabel: 'Expires', repeat: '', scan: 'license' },
+  { key: 'med', item_type: 'Medical Card (DOT Physical)', label: 'Medical card', dateLabel: 'Expires', repeat: 'biennial', scan: 'medcard' },
   { key: 'mvr', item_type: 'MVR (Motor Vehicle Record)', label: 'MVR', dateLabel: 'Next due', repeat: 'yearly' }
 ];
 const DRIVER_OWN_POLICY_ = "Owner-operator's own policy";
+const pendingDriverDocs_ = {}; // scanned photos waiting for Save Driver: 'Name|cdl' -> data URL
 const draftDrivers_ = new Set(); // names added with "+ Add Driver" but not saved yet
 const draftDriverCompany_ = {}; // company a draft driver was added under
 function driverCompanyShown_(name, raw) {
@@ -2003,11 +2023,12 @@ function driverDocStatusHtml_(item) {
   return `<span class="driver-doc-status green">✅ ${d}d left</span>`;
 }
 function driverDocCellHtml_(name, doc, item) {
+  if (pendingDriverDocs_[name + '|' + doc.key]) {
+    return `<span style="font-size:12px;color:var(--accent);">📎 Scan ready — attaches when you tap Save Driver</span>`;
+  }
   const input = `<input type="file" accept="image/*,application/pdf" style="display:none;" data-driver-doc-input="${doc.key}" data-driver="${escapeHtml(name)}">`;
   if (item && item.document_url) {
-    const id = driveFileId_(item.document_url);
-    const thumb = id ? `https://drive.google.com/thumbnail?id=${id}&sz=w200` : item.document_url;
-    return `<a href="${escapeHtml(driveViewUrl_(item.document_url))}" target="_blank" rel="noopener" title="Open ${escapeHtml(doc.label)}"><img src="${escapeHtml(thumb)}" loading="lazy" class="receipt-thumb cite-doc-cell" alt="${escapeHtml(doc.label)}"></a>`
+    return `<a href="${escapeHtml(driveViewUrl_(item.document_url))}" target="_blank" rel="noopener" title="Open ${escapeHtml(doc.label)}">${docThumbImg_(item.document_url, 'receipt-thumb cite-doc-cell', doc.label)}</a>`
       + `<label class="driver-replace">Replace${input}</label>`;
   }
   return `<label class="receipt-thumb-empty attach-photo-cell cite-doc-cell" title="Attach a photo or PDF of the ${escapeHtml(doc.label)}">📎 Attach${input}</label>`;
@@ -2076,7 +2097,7 @@ function renderDriversList_() {
           <div class="driver-doc-label">${doc.label}</div>
           <div><label class="field-label" style="margin-bottom:2px;">${doc.dateLabel}</label><input type="date" class="field-input" data-doc-date="${doc.key}" value="${escapeHtml((it && it.due_date) || '')}"></div>
           <div>${driverDocStatusHtml_(it)}</div>
-          <div class="driver-doc-cell">${driverDocCellHtml_(name, doc, it)}</div>
+          <div class="driver-doc-cell">${doc.scan ? `<label class="btn btn-sm driver-scan-btn" title="Take a picture and fill this in automatically">📷 Scan<input type="file" accept="image/*,application/pdf" style="display:none;" data-driver-scan="${doc.key}" data-driver="${n}"></label>` : ''}${driverDocCellHtml_(name, doc, it)}</div>
         </div>`;
       }).join('')}
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px;">
@@ -2093,7 +2114,7 @@ function driverCardFor_(name) {
 }
 function driverSay_(name, msg) {
   const el = [...document.querySelectorAll('#drivers-list .driver-status')].find(x => x.dataset.driver === name);
-  if (el) el.textContent = msg;
+  if (el) { el.textContent = msg; if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); }
 }
 function readDriverProfile_(card) {
   const o = { name: card.dataset.driver };
@@ -2144,7 +2165,15 @@ document.getElementById('drivers-list').addEventListener('click', async (e) => {
       for (const doc of DRIVER_DOCS_) {
         const date = card.querySelector(`[data-doc-date="${doc.key}"]`).value;
         const it = driverDocItem_(name, doc.item_type);
-        if (date && (!it || it.due_date !== date)) {
+        const pendingKey = name + '|' + doc.key;
+        if (pendingDriverDocs_[pendingKey]) {
+          if (!date) { driverSay_(name, 'Saved the driver. Enter the ' + doc.label + ' ' + doc.dateLabel.toLowerCase() + ' date and save again to attach the scan.'); return; }
+          const up = await postAction('uploadPhoto', { base64: pendingDriverDocs_[pendingKey], filename: `${name}-${doc.key}.jpg` });
+          if (!up.success) { driverSay_(name, 'Saved the driver, but the ' + doc.label + ' photo did not upload: ' + (up.error || 'unknown error') + ' (the scan is kept — tap Save Driver to retry)'); return; }
+          const r = await saveDriverDocItem_(name, doc, date, up.url);
+          if (!r.success) { driverSay_(name, 'Saved the driver, but the ' + doc.label + ' could not be attached: ' + (r.error || 'unknown error')); return; }
+          delete pendingDriverDocs_[pendingKey];
+        } else if (date && (!it || it.due_date !== date)) {
           const r = await saveDriverDocItem_(name, doc, date);
           if (!r.success) { driverSay_(name, 'Saved the driver, but the ' + doc.label + ' date failed: ' + (r.error || 'unknown error')); return; }
         }
@@ -2165,6 +2194,68 @@ document.getElementById('drivers-list').addEventListener('click', async (e) => {
     const r = await postAction('deleteDriver', { id: delBtn.dataset.id });
     if (!r.success) { alert('Could not delete: ' + (r.error || 'unknown error')); return; }
     loadData();
+  }
+});
+
+// 📷 Scan: read a license (or medical card) photo and fill in the card. Nothing is saved until
+// Save Driver is tapped, so the numbers can be checked first; the photo is attached to the
+// document at that point too.
+function nameLooksSame_(a, b) {
+  const tok = (x) => String(x || '').toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(w => w.length > 1 && !['jr', 'sr', 'ii', 'iii', 'iv'].includes(w));
+  const A = tok(a), B = tok(b);
+  if (!A.length || !B.length) return true;
+  const common = A.filter(w => B.includes(w));
+  return common.length >= Math.min(2, A.length, B.length) || (A[A.length - 1] === B[B.length - 1] && A[0][0] === B[0][0]);
+}
+document.getElementById('drivers-list').addEventListener('change', async (e) => {
+  const scan = e.target.closest('[data-driver-scan]');
+  if (!scan || !scan.files || !scan.files[0]) return;
+  const file = scan.files[0];
+  const name = scan.dataset.driver;
+  const doc = DRIVER_DOCS_.find(x => x.key === scan.dataset.driverScan);
+  const card = driverCardFor_(name);
+  if (!doc || !card) return;
+  scan.value = '';
+  driverSay_(name, '🔎 Reading ' + doc.label + '…');
+  try {
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+    const isPdf = file.type === 'application/pdf';
+    const finalUrl = isPdf ? dataUrl : await compressImageDataUrl(dataUrl, 1600, 0.85);
+    let result;
+    try {
+      result = await withTimeout(postAction('extractReceipt', { base64: finalUrl, kind: doc.scan }), 45000, 'Taking too long to read — try a clearer photo, or type it in.');
+    } catch (err) { result = { error: (err && err.message) || 'Could not read it — type it in by hand.' }; }
+    if (!result || result.error) { driverSay_(name, result && result.error ? result.error : 'Could not read it — type it in by hand.'); return; }
+    const f = result.fields || {};
+    if (!('expiration_date' in f)) { driverSay_(name, 'Update the Apps Script to the latest version (v26) to scan licenses, then try again.'); return; }
+    const setDf = (key, val) => { const el = card.querySelector(`[data-df="${key}"]`); if (el && val) el.value = val; };
+    const filled = [];
+    if (doc.key === 'cdl') {
+      if (f.license_number) { setDf('cdl_number', String(f.license_number).trim()); filled.push('license #'); }
+      if (f.state) { setDf('cdl_state', String(f.state).trim().toUpperCase()); filled.push('state'); }
+      const bits = [];
+      if (f.license_class) bits.push('Class ' + f.license_class);
+      if (f.endorsements && !/^none$/i.test(f.endorsements)) bits.push('Endorsements: ' + f.endorsements);
+      if (f.restrictions && !/^none$/i.test(f.restrictions)) bits.push('Restrictions: ' + f.restrictions);
+      const notesEl = card.querySelector('[data-df="notes"]');
+      if (bits.length && notesEl && !notesEl.value.trim()) { notesEl.value = bits.join(' · '); filled.push('class/endorsements'); }
+    }
+    if (f.expiration_date) { card.querySelector(`[data-doc-date="${doc.key}"]`).value = f.expiration_date; filled.push('expiration date'); }
+    pendingDriverDocs_[name + '|' + doc.key] = finalUrl;
+    const wrap = card.querySelector(`[data-driver-scan="${doc.key}"]`);
+    const cellWrap = wrap && wrap.closest('.driver-doc-cell');
+    if (cellWrap) cellWrap.innerHTML = wrap.closest('label').outerHTML + '<span style="font-size:12px;color:var(--accent);">📎 Scan ready — attaches when you tap Save Driver</span>';
+    let msg = filled.length ? '✅ Read the ' + doc.label + ': filled in ' + filled.join(', ') + '. Check it, then tap Save Driver.' : 'Could not find the details on that photo — try a straighter, brighter shot or type them in. (The photo will still be attached when you save.)';
+    if (f.name && !nameLooksSame_(f.name, name)) msg += ` ⚠️ The ${doc.label} says "${f.name}" — this card is "${name}". Make sure it's the right driver.`;
+    if (doc.key === 'cdl' && !f.expiration_date && filled.length) msg += ' (No expiration date found — enter it.)';
+    driverSay_(name, msg);
+  } catch (err) {
+    driverSay_(name, 'Scan failed: ' + (err && err.message ? err.message : err));
   }
 });
 
@@ -2845,7 +2936,7 @@ function renderTrucksVinList() {
       const result = await postAction('saveTruckInfo', { truck_number: truck, ...info });
       btn.disabled = false;
       if (result.success && result.company === undefined) {
-        status.textContent = 'Saved, but the company was not stored — update the Apps Script to the latest version (v25), then save again.';
+        status.textContent = 'Saved, but the company was not stored — update the Apps Script to the latest version (v26), then save again.';
       } else if (result.success) {
         // Update the in-memory copy instead of reloading everything, so the
         // "Saved" confirmation stays on screen next to the button you pressed.
@@ -3497,9 +3588,7 @@ document.getElementById('compliance-email-test-btn').addEventListener('click', a
 // or an "Attach" button when none was saved (older entries, or an upload that failed).
 function citationDocCell_(c) {
   if (c.citation_photo_url) {
-    const id = driveFileId_(c.citation_photo_url);
-    const thumb = id ? `https://drive.google.com/thumbnail?id=${id}&sz=w200` : c.citation_photo_url;
-    return `<a href="${escapeHtml(driveViewUrl_(c.citation_photo_url))}" target="_blank" rel="noopener" title="Open the citation document"><img src="${escapeHtml(thumb)}" loading="lazy" class="receipt-thumb cite-doc-cell" alt="Citation document"></a>`;
+    return `<a href="${escapeHtml(driveViewUrl_(c.citation_photo_url))}" target="_blank" rel="noopener" title="Open the citation document">${docThumbImg_(c.citation_photo_url, 'receipt-thumb cite-doc-cell', 'Citation document')}</a>`;
   }
   return `<label class="receipt-thumb-empty attach-photo-cell cite-doc-cell" title="Attach the citation photo or PDF">📎 Attach<input type="file" accept="image/*,application/pdf" style="display:none;" data-attach-citation-input="${escapeHtml(c.id)}"></label>`;
 }
