@@ -111,6 +111,22 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
 .receipt-thumb-empty{width:54px;height:54px;border-radius:var(--radius);border:1px dashed var(--border2);flex-shrink:0;display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--text3);text-align:center;}
 .attach-photo-cell{cursor:pointer;border-color:var(--accent);color:var(--accent);}
 .cite-doc-cell{width:46px;height:46px;}
+.company-bar{display:flex;align-items:center;gap:10px;margin-bottom:10px;}
+.company-bar label{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--text2);}
+.company-bar select{max-width:260px;}
+.driver-card{border:1px solid var(--border);border-radius:var(--radius);padding:14px;margin-bottom:16px;background:var(--surface);}
+.driver-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px;}
+.driver-name{font-size:16px;font-weight:700;}
+.driver-badge{font-size:11px;padding:2px 8px;border-radius:99px;border:1px solid var(--border2);color:var(--text2);}
+.driver-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;}
+.driver-grid .full{grid-column:1 / -1;}
+.driver-doc-row{display:grid;grid-template-columns:1.3fr 1fr 1fr auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--border);}
+.driver-doc-label{font-size:13px;font-weight:600;}
+.driver-doc-status{font-size:12px;}
+.driver-doc-status.red{color:var(--red,#ef4444);} .driver-doc-status.amber{color:var(--amber);} .driver-doc-status.green{color:var(--green,#22c55e);} .driver-doc-status.none{color:var(--text3);}
+.driver-doc-cell{display:flex;gap:6px;align-items:center;}
+.driver-replace{font-size:11px;color:var(--accent);cursor:pointer;text-decoration:underline;}
+@media(max-width:640px){.driver-grid{grid-template-columns:1fr;}.driver-doc-row{grid-template-columns:1fr 1fr;}.driver-doc-cell{grid-column:1 / -1;}}
 .cite-doc-link{display:flex;align-items:center;gap:6px;color:var(--accent);font-size:12px;text-decoration:none;}
 @media(max-width:600px){
   .nav-title{font-size:15px;}
@@ -199,6 +215,8 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
 
 <div class="container">
 
+  <div class="company-bar"><label for="company-filter">Company</label><select id="company-filter" class="field-input"></select></div>
+
   <div class="tabs">
     <button class="tab active" data-panel="panel-fuel">Log Fuel</button>
     <button class="tab" data-panel="panel-maint">Log Maintenance</button>
@@ -208,6 +226,7 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
     <button class="tab" data-panel="panel-contacts">Contacts</button>
     <button class="tab" data-panel="panel-citations">Citations</button>
     <button class="tab" data-panel="panel-trucks">Trucks</button>
+    <button class="tab" data-panel="panel-drivers">Drivers</button>
     <button class="tab" data-panel="panel-compliance">Compliance</button>
     <button class="tab" data-panel="panel-help">Help</button>
   </div>
@@ -337,6 +356,8 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
           <option>DOT Inspection</option>
           <option>Brake Inspection</option>
           <option>Chassis Lube</option>
+          <option>Fluids (Coolant, DEF, Oil Top-Off)</option>
+          <option>Small Parts / Supplies</option>
           <option>Other</option>
         </select>
       </div>
@@ -386,6 +407,22 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
       <div class="field-group" style="margin-top:8px;">
         <label class="field-label">Parts / Line Items (optional — every item on the invoice)</label>
         <div id="maint-parts-list"></div>
+        <select id="maint-quick-item" class="field-input" style="margin-top:8px;">
+          <option value="">＋ Quick add a small item (coolant, DEF, oil…)</option>
+          <optgroup label="Fluids">
+            <option>Coolant / Antifreeze</option><option>DEF (Diesel Exhaust Fluid)</option><option>Engine Oil</option><option>Gear Oil</option>
+            <option>Hydraulic Fluid</option><option>Power Steering Fluid</option><option>Brake Fluid</option><option>Windshield Washer Fluid</option><option>Grease</option>
+          </optgroup>
+          <optgroup label="Filters">
+            <option>Oil Filter</option><option>Fuel Filter</option><option>Air Filter</option><option>Cabin Air Filter</option><option>Coolant Filter</option><option>Air Dryer Cartridge</option>
+          </optgroup>
+          <optgroup label="Small parts">
+            <option>Wiper Blades</option><option>Light Bulbs</option><option>Fuses / Relays</option><option>Belts</option><option>Hoses / Clamps</option><option>Air Line / Fittings</option><option>Mud Flaps</option><option>Mirrors</option>
+          </optgroup>
+          <optgroup label="Supplies">
+            <option>Shop Supplies</option><option>Cleaning Supplies</option><option>Hardware (Nuts / Bolts)</option><option>Tape / Zip Ties</option>
+          </optgroup>
+        </select>
         <button type="button" class="btn btn-full" id="maint-add-part-btn" style="margin-top:8px;">+ Add Part / Line Item</button>
       </div>
 
@@ -657,6 +694,19 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
     </div>
   </div>
 
+  <!-- ==================== DRIVERS ==================== -->
+  <div id="panel-drivers" class="panel">
+    <div class="card">
+      <div class="card-title">Drivers — License, Med Card &amp; MVR</div>
+      <p style="font-size:13px;color:var(--text2);margin-bottom:12px;">One card per driver: which truck, which company, whose insurance covers them, and their CDL, medical card and MVR dates with a photo/PDF of each. The dates also feed the Compliance tab, so the automatic email reminders and Dashboard alerts work for them. Use the <strong>Company</strong> box at the top to look at just one company.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
+        <input type="text" id="driver-new-name" class="field-input" placeholder="New driver's full name" style="flex:1;min-width:180px;">
+        <button type="button" class="btn btn-green" id="driver-add-btn">+ Add Driver</button>
+      </div>
+      <div id="drivers-list"></div>
+    </div>
+  </div>
+
   <!-- ==================== COMPLIANCE ==================== -->
   <div id="panel-compliance" class="panel">
     <div class="card" id="compliance-form-card">
@@ -879,7 +929,8 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
 // TODO on deploy: replace with the deployed Apps Script /exec URL (Deployment step 6 in DEPLOYMENT.md)
 const API_URL = 'https://script.google.com/macros/s/AKfycbxIgip3DXn4GLJSPVDGkDPdr1yUHA_Kq0JdLQ1Ku0PfQXkf2NUAYFcBl8RWECvSWtv-/exec';
 
-let STATE = { trucks: [], fuelLog: [], maintenanceLog: [], maintenanceParts: [], maintenanceRules: [], alertContacts: [], iftaMileage: [], iftaRates: [], contacts: [], citations: [], complianceItems: [], dashboard: [], paymentBreakdown: { fleet: [], by_truck: {} } };
+let STATE = { trucks: [], fuelLog: [], maintenanceLog: [], maintenanceParts: [], maintenanceRules: [], alertContacts: [], iftaMileage: [], iftaRates: [], contacts: [], citations: [], drivers: [], complianceItems: [], dashboard: [], paymentBreakdown: { fleet: [], by_truck: {} } };
+let RAW = null; // everything the server sent; STATE is this narrowed to the Company picked at the top
 
 const US_STATES = ['AL','AK','AZ','AR','CA','CO','CT','DE','FL','GA','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY'];
 
@@ -937,20 +988,9 @@ async function loadData() {
   setSyncing(true);
   try {
     const res = await fetch(API_URL);
-    STATE = await res.json();
-    populateTruckSelects();
-    populateDriverSelects();
-    renderDashboard();
-    renderReports();
-    renderContacts();
-    renderVendorContacts();
-    renderCitations();
-    renderIftaMileageList();
-    renderIftaRatesList();
-    renderTrucksVinList();
-    populateComplianceSubjectNames_();
-    renderComplianceList();
-    if (!window._complianceDefaultsInit) { window._complianceDefaultsInit = true; applyComplianceItemDefaults_(); }
+    RAW = await res.json();
+    applyCompanyFilter_();
+    renderAll_();
   } catch (err) {
     console.error('Load failed', err);
   } finally {
@@ -958,11 +998,139 @@ async function loadData() {
   }
 }
 
+function renderAll_() {
+  populateCompanyFilter_();
+  populateTruckSelects();
+  populateDriverSelects();
+  renderDashboard();
+  renderReports();
+  renderContacts();
+  renderVendorContacts();
+  renderCitations();
+  renderIftaMileageList();
+  renderIftaRatesList();
+  renderTrucksVinList();
+  renderDriversList_();
+  populateComplianceSubjectNames_();
+  renderComplianceList();
+  if (!window._complianceDefaultsInit) { window._complianceDefaultsInit = true; applyComplianceItemDefaults_(); }
+}
+
+// ---- Companies — Earth Angels Express, Star Hall, or any other you type in. A truck or driver
+// with no company set counts as Earth Angels Express. The Company box at the top narrows
+// every tab (trucks, drivers, fuel, maintenance, reports, compliance) to just that company. ----
+const DEFAULT_COMPANY_ = 'Earth Angels Express';
+const COMPANY_PRESETS_ = ['Earth Angels Express', 'Star Hall'];
+const COMPANY_NEW_VALUE_ = '__new_company__';
+let companyFilter_ = '';
+try { companyFilter_ = localStorage.getItem('ea_company_filter') || ''; } catch (e) { /* storage unavailable — filter just resets each visit */ }
+
+function truckCompany_(t) { return (t && t.company) || DEFAULT_COMPANY_; }
+function sameName_(a, b) { return String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase(); }
+
+// A driver's company: the one saved on their Drivers card, else their truck's company, else the default.
+function driverCompany_(name, raw) {
+  const d = (raw.drivers || []).find(x => sameName_(x.name, name));
+  if (d && d.company) return d.company;
+  const truckNum = (d && d.assigned_truck) || ((raw.trucks || []).find(t => sameName_(t.assigned_driver, name)) || {}).truck_number;
+  const t = (raw.trucks || []).find(x => x.truck_number === truckNum);
+  return truckCompany_(t);
+}
+
+function allCompanies_() {
+  const raw = RAW || STATE;
+  const names = [...COMPANY_PRESETS_];
+  const add = (n) => { n = String(n || '').trim(); if (n && !names.some(x => sameName_(x, n))) names.push(n); };
+  (raw.trucks || []).forEach(t => add(t.company));
+  (raw.drivers || []).forEach(d => add(d.company));
+  (raw.complianceItems || []).forEach(c => { if (c.subject_type === 'company') add(c.subject_name); });
+  return names;
+}
+
+function filterByCompany_(raw, company) {
+  if (!company) return raw;
+  const trucks = (raw.trucks || []).filter(t => sameName_(truckCompany_(t), company));
+  const truckSet = new Set(trucks.map(t => t.truck_number));
+  const byTruck = (r) => truckSet.has(r.truck_number);
+  const fuelLog = (raw.fuelLog || []).filter(byTruck);
+  const maintenanceLog = (raw.maintenanceLog || []).filter(byTruck);
+  const logIds = new Set(maintenanceLog.map(m => m.id));
+  // Payment-type totals are rebuilt from just this company's entries.
+  const fleet = {}, perTruck = {};
+  const addPay = (truck, type, amt) => {
+    const pt = type || 'Unspecified';
+    (perTruck[truck] = perTruck[truck] || {})[pt] = ((perTruck[truck] || {})[pt] || 0) + amt;
+    fleet[pt] = (fleet[pt] || 0) + amt;
+  };
+  fuelLog.forEach(f => addPay(f.truck_number, f.payment_type, Number(f.total_cost) || 0));
+  maintenanceLog.forEach(m => addPay(m.truck_number, m.payment_type, Number(m.cost) || 0));
+  const rows = (o) => Object.keys(o).sort().map(pt => ({ payment_type: pt, total: Math.round(o[pt] * 100) / 100 }));
+  const by_truck = {};
+  Object.keys(perTruck).forEach(t => { by_truck[t] = rows(perTruck[t]); });
+  return Object.assign({}, raw, {
+    trucks, fuelLog, maintenanceLog,
+    maintenanceParts: (raw.maintenanceParts || []).filter(p => logIds.has(p.maintenance_log_id)),
+    dashboard: (raw.dashboard || []).filter(byTruck),
+    citations: (raw.citations || []).filter(byTruck),
+    iftaMileage: (raw.iftaMileage || []).filter(byTruck),
+    drivers: (raw.drivers || []).filter(d => sameName_(driverCompany_(d.name, raw), company)),
+    complianceItems: (raw.complianceItems || []).filter(c => {
+      if (c.subject_type === 'truck') return truckSet.has(String(c.subject_name || '').trim().toUpperCase());
+      if (c.subject_type === 'driver') return sameName_(driverCompany_(c.subject_name, raw), company);
+      if (c.subject_type === 'company') return sameName_(c.subject_name, company);
+      return true;
+    }),
+    paymentBreakdown: { fleet: rows(fleet), by_truck }
+  });
+}
+function applyCompanyFilter_() { STATE = filterByCompany_(RAW, companyFilter_); }
+
+function populateCompanyFilter_() {
+  const sel = document.getElementById('company-filter');
+  const names = allCompanies_();
+  if (companyFilter_ && !names.some(n => sameName_(n, companyFilter_))) companyFilter_ = '';
+  sel.innerHTML = '<option value="">All companies</option>' + names.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
+  sel.value = companyFilter_;
+}
+document.getElementById('company-filter').addEventListener('change', (e) => {
+  companyFilter_ = e.target.value;
+  try { localStorage.setItem('ea_company_filter', companyFilter_); } catch (err) { /* ignore */ }
+  applyCompanyFilter_();
+  renderAll_();
+});
+
+// <select> of companies for a truck or driver, with "＋ Add new company…" at the end.
+function companySelectHtml_(selected, attrs) {
+  const names = allCompanies_();
+  const cur = selected || DEFAULT_COMPANY_;
+  if (!names.some(n => sameName_(n, cur))) names.push(cur);
+  return `<select class="field-input company-select ${attrs.cls || ''}" ${attrs.data || ''} data-prev="${escapeHtml(cur)}">`
+    + names.map(n => `<option value="${escapeHtml(n)}"${sameName_(n, cur) ? ' selected' : ''}>${escapeHtml(n)}</option>`).join('')
+    + `<option value="${COMPANY_NEW_VALUE_}">＋ Add new company…</option></select>`;
+}
+// Picking "Add new company…" in any company box asks for the name and adds it to that box.
+document.addEventListener('change', (e) => {
+  const sel = e.target.closest && e.target.closest('select.company-select');
+  if (!sel) return;
+  if (sel.value !== COMPANY_NEW_VALUE_) { sel.dataset.prev = sel.value; return; }
+  const name = (prompt('Company name (for example: Star Hall)') || '').trim();
+  if (!name) { sel.value = sel.dataset.prev; return; }
+  const existing = [...sel.options].find(o => sameName_(o.value, name));
+  if (existing) { sel.value = existing.value; }
+  else {
+    const opt = document.createElement('option');
+    opt.value = name; opt.textContent = name;
+    sel.insertBefore(opt, sel.querySelector(`option[value="${COMPANY_NEW_VALUE_}"]`));
+    sel.value = name;
+  }
+  sel.dataset.prev = sel.value;
+});
+
 function populateTruckSelects() {
   const blank = '<option value="">— Select Truck —</option>';
   const opts = STATE.trucks
     .filter(t => t.status === 'Active')
-    .map(t => `<option value="${t.truck_number}">${t.truck_number}${t.assigned_driver ? ' — ' + t.assigned_driver : ''}</option>`)
+    .map(t => `<option value="${t.truck_number}">${t.truck_number}${t.assigned_driver ? ' — ' + t.assigned_driver : ''}${companyFilter_ ? '' : ' (' + truckCompany_(t) + ')'}</option>`)
     .join('');
   document.getElementById('fuel-truck').innerHTML = blank + opts;
   document.getElementById('maint-truck').innerHTML = blank + opts;
@@ -982,6 +1150,12 @@ function populateDriverSelects() {
   STATE.trucks.forEach(t => {
     const name = (t.assigned_driver || '').trim();
     if (name && !seen.has(name)) { seen.add(name); driverToTruck[name] = t.truck_number; }
+  });
+  (STATE.drivers || []).forEach(d => {
+    const name = (d.name || '').trim();
+    if (!name) return;
+    if (!seen.has(name)) seen.add(name);
+    if (d.assigned_truck && !driverToTruck[name]) driverToTruck[name] = d.assigned_truck;
   });
   const driverNames = Array.from(seen).sort();
   allDriverNames_ = driverNames;
@@ -1537,6 +1711,17 @@ function collectPartRows() {
   })).filter(p => p.description || p.part_number);
 }
 document.getElementById('maint-add-part-btn').addEventListener('click', () => addPartRow());
+// Quick-pick for small items: choosing one adds a line item with the description filled in,
+// then jumps to the cost box. The picker resets so the next item can be picked right away.
+document.getElementById('maint-quick-item').addEventListener('change', (e) => {
+  const name = e.target.value;
+  if (!name) return;
+  addPartRow('', name, null);
+  const rows = document.querySelectorAll('#maint-parts-list .part-row');
+  const last = rows[rows.length - 1];
+  if (last) { const cost = last.querySelector('.part-cost'); if (cost) cost.focus(); }
+  e.target.value = '';
+});
 
 // ---- Dashboard ----
 function renderDashboard() {
@@ -1777,6 +1962,243 @@ document.getElementById('truck-detail-body').addEventListener('change', (e) => {
   if (input && input.files && input.files[0]) {
     attachMaintenancePhotoInline_(input.dataset.attachMaintInput, input.files[0]);
   }
+});
+
+// ---- Drivers tab -----------------------------------------------------------------------
+// Profile (phone, company, truck, insurance, CDL #) lives on the Drivers sheet. The three dated
+// documents live in ComplianceItems as driver items, so reminders/alerts need no extra setup.
+const DRIVER_DOCS_ = [
+  { key: 'cdl', item_type: 'CDL', label: 'CDL (license)', dateLabel: 'Expires', repeat: '' },
+  { key: 'med', item_type: 'Medical Card (DOT Physical)', label: 'Medical card', dateLabel: 'Expires', repeat: 'biennial' },
+  { key: 'mvr', item_type: 'MVR (Motor Vehicle Record)', label: 'MVR', dateLabel: 'Next due', repeat: 'yearly' }
+];
+const DRIVER_OWN_POLICY_ = "Owner-operator's own policy";
+const draftDrivers_ = new Set(); // names added with "+ Add Driver" but not saved yet
+const draftDriverCompany_ = {}; // company a draft driver was added under
+function driverCompanyShown_(name, raw) {
+  const d = (raw.drivers || []).find(x => sameName_(x.name, name));
+  return (d && d.company) || draftDriverCompany_[name] || driverCompany_(name, raw);
+}
+
+function driverNames_() {
+  const raw = RAW || STATE;
+  const names = [];
+  const add = (n) => { n = String(n || '').trim(); if (n && !names.some(x => sameName_(x, n))) names.push(n); };
+  (raw.drivers || []).forEach(d => add(d.name));
+  (raw.trucks || []).forEach(t => add(t.assigned_driver));
+  draftDrivers_.forEach(add);
+  (raw.complianceItems || []).forEach(c => { if (c.subject_type === 'driver') add(c.subject_name); });
+  return names.sort((a, b) => a.localeCompare(b));
+}
+function driverDocItem_(name, docType) {
+  const raw = RAW || STATE;
+  return (raw.complianceItems || []).find(c => c.subject_type === 'driver' && sameName_(c.subject_name, name) && c.item_type === docType) || null;
+}
+function driverDocStatusHtml_(item) {
+  if (!item || !item.due_date) return '<span class="driver-doc-status none">Not set</span>';
+  const d = item.days_remaining;
+  if (d == null) return '<span class="driver-doc-status none">—</span>';
+  if (d <= 0) return `<span class="driver-doc-status red">⛔ ${d === 0 ? 'Due today' : 'Expired ' + Math.abs(d) + 'd ago'}</span>`;
+  if (d <= 30) return `<span class="driver-doc-status amber">⚠️ ${d}d left</span>`;
+  return `<span class="driver-doc-status green">✅ ${d}d left</span>`;
+}
+function driverDocCellHtml_(name, doc, item) {
+  const input = `<input type="file" accept="image/*,application/pdf" style="display:none;" data-driver-doc-input="${doc.key}" data-driver="${escapeHtml(name)}">`;
+  if (item && item.document_url) {
+    const id = driveFileId_(item.document_url);
+    const thumb = id ? `https://drive.google.com/thumbnail?id=${id}&sz=w200` : item.document_url;
+    return `<a href="${escapeHtml(driveViewUrl_(item.document_url))}" target="_blank" rel="noopener" title="Open ${escapeHtml(doc.label)}"><img src="${escapeHtml(thumb)}" loading="lazy" class="receipt-thumb cite-doc-cell" alt="${escapeHtml(doc.label)}"></a>`
+      + `<label class="driver-replace">Replace${input}</label>`;
+  }
+  return `<label class="receipt-thumb-empty attach-photo-cell cite-doc-cell" title="Attach a photo or PDF of the ${escapeHtml(doc.label)}">📎 Attach${input}</label>`;
+}
+function driverOverallStatus_(name) {
+  let worst = null;
+  DRIVER_DOCS_.forEach(doc => {
+    const it = driverDocItem_(name, doc.item_type);
+    if (!it || !it.due_date) return;
+    const rank = { red: 3, amber: 2, green: 1 }[it.status] || 0;
+    if (!worst || rank > worst.rank) worst = { rank, status: it.status };
+  });
+  return worst ? worst.status : '';
+}
+
+function renderDriversList_() {
+  const list = document.getElementById('drivers-list');
+  const raw = RAW || STATE;
+  const names = driverNames_().filter(n => !companyFilter_ || sameName_(driverCompanyShown_(n, raw), companyFilter_));
+  if (!names.length) {
+    list.innerHTML = '<div style="font-size:13px;color:var(--text3);">No drivers to show' + (companyFilter_ ? ' for ' + escapeHtml(companyFilter_) : '') + ' yet — type a name above and tap Add Driver.</div>';
+    return;
+  }
+  const activeTrucks = (raw.trucks || []).filter(t => t.status === 'Active');
+  list.innerHTML = names.map(name => {
+    const d = (raw.drivers || []).find(x => sameName_(x.name, name)) || {};
+    const company = driverCompanyShown_(name, raw);
+    const truckVal = d.assigned_truck || ((raw.trucks || []).find(t => sameName_(t.assigned_driver, name)) || {}).truck_number || '';
+    const policies = allCompanies_().map(c => c + ' policy').concat([DRIVER_OWN_POLICY_]);
+    if (d.insured_under && !policies.includes(d.insured_under)) policies.push(d.insured_under);
+    const overall = driverOverallStatus_(name);
+    const overallBadge = overall === 'red' ? '<span class="driver-badge" style="color:var(--red,#ef4444);border-color:currentColor;">⛔ Needs attention</span>'
+      : overall === 'amber' ? '<span class="driver-badge" style="color:var(--amber);border-color:currentColor;">⚠️ Due soon</span>'
+      : overall === 'green' ? '<span class="driver-badge" style="color:var(--green,#22c55e);border-color:currentColor;">✅ Current</span>' : '';
+    const n = escapeHtml(name);
+    return `
+    <div class="driver-card" data-driver="${n}" data-driver-id="${escapeHtml(d.id || '')}">
+      <div class="driver-head">
+        <span class="driver-name">${n}</span>
+        <span class="driver-badge">${escapeHtml(company)}</span>
+        ${truckVal ? `<span class="driver-badge">Truck ${escapeHtml(truckVal)}</span>` : ''}
+        ${overallBadge}
+        ${d.id ? '' : '<span class="driver-badge">Not saved yet</span>'}
+      </div>
+      <div class="driver-grid">
+        <div class="field-group" style="margin-bottom:0;"><label class="field-label">Phone</label>
+          <input type="tel" class="field-input" data-df="phone" value="${escapeHtml(d.phone || '')}" placeholder="(555) 555-1234"></div>
+        <div class="field-group" style="margin-bottom:0;"><label class="field-label">Company</label>
+          ${companySelectHtml_(company, { data: 'data-df="company"' })}</div>
+        <div class="field-group" style="margin-bottom:0;"><label class="field-label">Assigned truck</label>
+          <select class="field-input" data-df="assigned_truck"><option value="">— None —</option>${activeTrucks.map(t => `<option value="${escapeHtml(t.truck_number)}"${t.truck_number === truckVal ? ' selected' : ''}>${escapeHtml(t.truck_number)}${t.company ? ' (' + escapeHtml(t.company) + ')' : ''}</option>`).join('')}</select></div>
+        <div class="field-group" style="margin-bottom:0;"><label class="field-label">Insured under</label>
+          <select class="field-input" data-df="insured_under"><option value="">— Not set —</option>${policies.map(p => `<option value="${escapeHtml(p)}"${p === d.insured_under ? ' selected' : ''}>${escapeHtml(p)}</option>`).join('')}</select></div>
+        <div class="field-group full" style="margin-bottom:0;"><label class="field-label">Policy / carrier / policy # (optional)</label>
+          <input type="text" class="field-input" data-df="policy_note" value="${escapeHtml(d.policy_note || '')}" placeholder="Carrier and policy number"></div>
+        <div class="field-group" style="margin-bottom:0;"><label class="field-label">CDL #</label>
+          <input type="text" class="field-input" data-df="cdl_number" value="${escapeHtml(d.cdl_number || '')}" placeholder="License number"></div>
+        <div class="field-group" style="margin-bottom:0;"><label class="field-label">CDL state</label>
+          <input type="text" class="field-input" data-df="cdl_state" maxlength="2" value="${escapeHtml(d.cdl_state || '')}" placeholder="TX"></div>
+        <div class="field-group full" style="margin-bottom:0;"><label class="field-label">Notes</label>
+          <input type="text" class="field-input" data-df="notes" value="${escapeHtml(d.notes || '')}" placeholder="Endorsements, restrictions, anything else"></div>
+      </div>
+      ${DRIVER_DOCS_.map(doc => {
+        const it = driverDocItem_(name, doc.item_type);
+        return `<div class="driver-doc-row">
+          <div class="driver-doc-label">${doc.label}</div>
+          <div><label class="field-label" style="margin-bottom:2px;">${doc.dateLabel}</label><input type="date" class="field-input" data-doc-date="${doc.key}" value="${escapeHtml((it && it.due_date) || '')}"></div>
+          <div>${driverDocStatusHtml_(it)}</div>
+          <div class="driver-doc-cell">${driverDocCellHtml_(name, doc, it)}</div>
+        </div>`;
+      }).join('')}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px;">
+        <button type="button" class="btn btn-sm btn-green driver-save-btn" data-driver="${n}">Save Driver</button>
+        ${d.id ? `<button type="button" class="btn btn-sm btn-red driver-delete-btn" data-driver="${n}" data-id="${escapeHtml(d.id)}">Delete</button>` : ''}
+        <span class="driver-status" data-driver="${n}" style="font-size:12px;color:var(--text2);"></span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function driverCardFor_(name) {
+  return [...document.querySelectorAll('#drivers-list .driver-card')].find(c => c.dataset.driver === name) || null;
+}
+function driverSay_(name, msg) {
+  const el = [...document.querySelectorAll('#drivers-list .driver-status')].find(x => x.dataset.driver === name);
+  if (el) el.textContent = msg;
+}
+function readDriverProfile_(card) {
+  const o = { name: card.dataset.driver };
+  card.querySelectorAll('[data-df]').forEach(el => { o[el.dataset.df] = el.value.trim(); });
+  if (card.dataset.driverId) o.id = card.dataset.driverId;
+  return o;
+}
+
+// Saves one dated document as a compliance item (new, or the existing item with a new date).
+async function saveDriverDocItem_(name, doc, dueDate, documentUrl) {
+  const it = driverDocItem_(name, doc.item_type);
+  const payload = Object.assign({}, it || {}, {
+    subject_type: 'driver', subject_name: name, item_type: doc.item_type, due_date: dueDate,
+    repeat: it ? (it.repeat || '') : doc.repeat
+  });
+  if (documentUrl !== undefined) payload.document_url = documentUrl;
+  return postAction('saveComplianceItem', payload);
+}
+
+document.getElementById('driver-add-btn').addEventListener('click', () => {
+  const input = document.getElementById('driver-new-name');
+  const name = input.value.trim().replace(/\s+/g, ' ');
+  if (!name) { alert("Type the driver's full name first."); return; }
+  if (!driverNames_().some(n => sameName_(n, name))) draftDrivers_.add(name);
+  input.value = '';
+  // A new driver belongs to whichever company is being viewed, so the card shows up right away.
+  if (companyFilter_) draftDriverCompany_[name] = companyFilter_;
+  renderDriversList_();
+  const card = driverCardFor_(driverNames_().find(n => sameName_(n, name)));
+  if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+});
+document.getElementById('drivers-list').addEventListener('click', async (e) => {
+  const saveBtn = e.target.closest('.driver-save-btn');
+  if (saveBtn) {
+    const name = saveBtn.dataset.driver;
+    const card = driverCardFor_(name);
+    if (!card) return;
+    saveBtn.disabled = true;
+    driverSay_(name, 'Saving…');
+    try {
+      const result = await postAction('saveDriver', readDriverProfile_(card));
+      if (!result.success) {
+        driverSay_(name, /unknown action/i.test(result.error || '')
+          ? 'Could not save — update the Apps Script to the latest version (v25), then try again.'
+          : 'Save failed: ' + (result.error || 'unknown error'));
+        return;
+      }
+      for (const doc of DRIVER_DOCS_) {
+        const date = card.querySelector(`[data-doc-date="${doc.key}"]`).value;
+        const it = driverDocItem_(name, doc.item_type);
+        if (date && (!it || it.due_date !== date)) {
+          const r = await saveDriverDocItem_(name, doc, date);
+          if (!r.success) { driverSay_(name, 'Saved the driver, but the ' + doc.label + ' date failed: ' + (r.error || 'unknown error')); return; }
+        }
+      }
+      draftDrivers_.delete(name);
+      delete draftDriverCompany_[name];
+      await loadData();
+      driverSay_(name, '✅ Saved');
+    } finally {
+      saveBtn.disabled = false;
+    }
+    return;
+  }
+  const delBtn = e.target.closest('.driver-delete-btn');
+  if (delBtn) {
+    const name = delBtn.dataset.driver;
+    if (!confirm(`Delete ${name}'s driver card? Their dates and documents stay in the Compliance tab.`)) return;
+    const r = await postAction('deleteDriver', { id: delBtn.dataset.id });
+    if (!r.success) { alert('Could not delete: ' + (r.error || 'unknown error')); return; }
+    loadData();
+  }
+});
+
+document.getElementById('drivers-list').addEventListener('change', async (e) => {
+  const input = e.target.closest('[data-driver-doc-input]');
+  if (!input || !input.files || !input.files[0]) return;
+  const file = input.files[0];
+  const name = input.dataset.driver;
+  const doc = DRIVER_DOCS_.find(x => x.key === input.dataset.driverDocInput);
+  const card = driverCardFor_(name);
+  if (!doc || !card) return;
+  const dateBox = card.querySelector(`[data-doc-date="${doc.key}"]`);
+  const it = driverDocItem_(name, doc.item_type);
+  const date = dateBox.value || (it && it.due_date) || '';
+  if (!date) { alert(`Enter the ${doc.label} ${doc.dateLabel.toLowerCase()} date first, then attach the photo.`); input.value = ''; return; }
+  driverSay_(name, 'Uploading…');
+  try {
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+    const finalUrl = file.type !== 'application/pdf' ? await compressImageDataUrl(dataUrl, 1600, 0.85) : dataUrl;
+    const up = await postAction('uploadPhoto', { base64: finalUrl, filename: file.name || `${name}-${doc.key}.jpg` });
+    if (!up.success) { driverSay_(name, 'Upload failed: ' + (up.error || 'unknown error')); input.value = ''; return; }
+    const r = await saveDriverDocItem_(name, doc, date, up.url);
+    if (!r.success) { driverSay_(name, 'Uploaded, but could not attach: ' + (r.error || 'unknown error')); return; }
+    await loadData();
+    driverSay_(name, '✅ ' + doc.label + ' attached');
+  } catch (err) {
+    driverSay_(name, 'Upload failed: ' + (err && err.message ? err.message : err));
+  }
+  input.value = '';
 });
 
 // ---- Alert banner — pulsing bar across the top when anything is due soon or overdue ----
@@ -2313,6 +2735,10 @@ function renderTrucksVinList() {
         ${fieldInput(t, 'year', 'Year', '2019')}
         ${fieldInput(t, 'make', 'Make', 'Freightliner')}
         ${fieldInput(t, 'model', 'Model', 'Cascadia')}
+        <div class="field-group" style="margin-bottom:0;">
+          <label class="field-label">Company</label>
+          ${companySelectHtml_(t.company, { cls: 'truck-info-input', data: `data-truck="${escapeHtml(t.truck_number)}" data-field="company"` })}
+        </div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px;">
         <button type="button" class="btn btn-sm btn-green truck-info-save-btn" data-truck="${escapeHtml(t.truck_number)}">Save</button>
@@ -2418,7 +2844,9 @@ function renderTrucksVinList() {
       status.textContent = 'Saving…';
       const result = await postAction('saveTruckInfo', { truck_number: truck, ...info });
       btn.disabled = false;
-      if (result.success) {
+      if (result.success && result.company === undefined) {
+        status.textContent = 'Saved, but the company was not stored — update the Apps Script to the latest version (v25), then save again.';
+      } else if (result.success) {
         // Update the in-memory copy instead of reloading everything, so the
         // "Saved" confirmation stays on screen next to the button you pressed.
         const t = (STATE.trucks || []).find(x => x.truck_number === truck);
@@ -2428,6 +2856,11 @@ function renderTrucksVinList() {
           t.tag = (t.tag || '').toUpperCase();
         }
         status.textContent = '✅ Saved';
+        // A truck saved into a different company than the one being viewed drops out of this view.
+        if (companyFilter_ && !sameName_(info.company || DEFAULT_COMPANY_, companyFilter_)) {
+          status.textContent = '✅ Saved — moved to ' + info.company;
+          setTimeout(() => { applyCompanyFilter_(); renderAll_(); }, 1200);
+        }
       } else {
         status.textContent = 'Save failed: ' + (result.error || 'unknown error');
       }
