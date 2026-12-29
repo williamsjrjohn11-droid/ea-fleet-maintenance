@@ -822,6 +822,14 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
     </div>
 
     <div class="card">
+      <details id="compliance-history-box">
+        <summary class="card-title" style="cursor:pointer;margin-bottom:0;">📜 Past records — every renewal kept</summary>
+        <p style="font-size:12px;color:var(--text3);margin:10px 0;">Each time you tap ✓ Done, last cycle's due date and document are saved here. Nothing in this list is ever deleted, even if you remove the item.</p>
+        <div id="compliance-history-list"></div>
+      </details>
+    </div>
+
+    <div class="card">
       <div class="card-title">Email Reminders</div>
       <p class="compliance-note">Every morning the app checks your compliance items and emails a reminder when something is <strong>30, 15 and 5 days</strong> from its due date (and once if it is already past due). It's one email per day, listing everything that needs attention — nothing is ever sent twice for the same due date. Tap <strong>✓ Done</strong> on a repeating item after you renew or file it (or change its date) and it moves to the next due date with its reminders starting over.</p>
       <div class="field-group">
@@ -929,7 +937,7 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
 // TODO on deploy: replace with the deployed Apps Script /exec URL (Deployment step 6 in DEPLOYMENT.md)
 const API_URL = 'https://script.google.com/macros/s/AKfycbxIgip3DXn4GLJSPVDGkDPdr1yUHA_Kq0JdLQ1Ku0PfQXkf2NUAYFcBl8RWECvSWtv-/exec';
 
-let STATE = { trucks: [], fuelLog: [], maintenanceLog: [], maintenanceParts: [], maintenanceRules: [], alertContacts: [], iftaMileage: [], iftaRates: [], contacts: [], citations: [], drivers: [], complianceItems: [], dashboard: [], paymentBreakdown: { fleet: [], by_truck: {} } };
+let STATE = { trucks: [], fuelLog: [], maintenanceLog: [], maintenanceParts: [], maintenanceRules: [], alertContacts: [], iftaMileage: [], iftaRates: [], contacts: [], citations: [], drivers: [], complianceItems: [], complianceHistory: [], dashboard: [], paymentBreakdown: { fleet: [], by_truck: {} } };
 let RAW = null; // everything the server sent; STATE is this narrowed to the Company picked at the top
 
 const US_STATES = ['AL','AK','AZ','AR','CA','CO','CT','DE','FL','GA','ID','IL','IN','IA','KS','KY','LA','ME','MD','MA','MI','MN','MS','MO','MT','NE','NV','NH','NJ','NM','NY','NC','ND','OH','OK','OR','PA','RI','SC','SD','TN','TX','UT','VT','VA','WA','WV','WI','WY'];
@@ -1052,6 +1060,12 @@ function filterByCompany_(raw, company) {
   const trucks = (raw.trucks || []).filter(t => sameName_(truckCompany_(t), company));
   const truckSet = new Set(trucks.map(t => t.truck_number));
   const byTruck = (r) => truckSet.has(r.truck_number);
+  const complianceInCompany = (c) => {
+    if (c.subject_type === 'truck') return truckSet.has(String(c.subject_name || '').trim().toUpperCase());
+    if (c.subject_type === 'driver') return sameName_(driverCompany_(c.subject_name, raw), company);
+    if (c.subject_type === 'company') return sameName_(c.subject_name, company);
+    return true;
+  };
   const fuelLog = (raw.fuelLog || []).filter(byTruck);
   const maintenanceLog = (raw.maintenanceLog || []).filter(byTruck);
   const logIds = new Set(maintenanceLog.map(m => m.id));
@@ -1074,12 +1088,8 @@ function filterByCompany_(raw, company) {
     citations: (raw.citations || []).filter(byTruck),
     iftaMileage: (raw.iftaMileage || []).filter(byTruck),
     drivers: (raw.drivers || []).filter(d => sameName_(driverCompany_(d.name, raw), company)),
-    complianceItems: (raw.complianceItems || []).filter(c => {
-      if (c.subject_type === 'truck') return truckSet.has(String(c.subject_name || '').trim().toUpperCase());
-      if (c.subject_type === 'driver') return sameName_(driverCompany_(c.subject_name, raw), company);
-      if (c.subject_type === 'company') return sameName_(c.subject_name, company);
-      return true;
-    }),
+    complianceItems: (raw.complianceItems || []).filter(complianceInCompany),
+    complianceHistory: (raw.complianceHistory || []).filter(complianceInCompany),
     paymentBreakdown: { fleet: rows(fleet), by_truck }
   });
 }
@@ -3231,8 +3241,9 @@ function renderComplianceList() {
     const sentText = complianceRemindersSentText_(c);
     const meta = [repeatLabel ? '🔁 ' + repeatLabel : '', COMPLIANCE_REMINDER_PLAN_LABELS_[c.reminder_plan] ? '⏰ ' + COMPLIANCE_REMINDER_PLAN_LABELS_[c.reminder_plan] : '', sentText].filter(Boolean).join(' · ');
     const thumb = c.document_url
-      ? `<a href="${escapeHtml(c.document_url)}" target="_blank" rel="noopener"><img src="${escapeHtml((() => { const id = driveFileId_(c.document_url); return id ? `https://drive.google.com/thumbnail?id=${id}&sz=w200` : c.document_url; })())}" loading="lazy" class="receipt-thumb" alt="Document"></a>`
+      ? `<a href="${escapeHtml(driveViewUrl_(c.document_url))}" target="_blank" rel="noopener">${docThumbImg_(c.document_url, 'receipt-thumb', 'Document')}</a>`
       : '<div class="receipt-thumb-empty">No doc</div>';
+    const past = complianceHistoryFor_(c);
     return `
     <div class="receipt-row compliance-row" data-compliance-id="${escapeHtml(c.id)}">
       <label class="compliance-check" title="Include in text message"><input type="checkbox" data-compliance-check="${escapeHtml(c.id)}" ${complianceTextSelected_.has(c.id) ? 'checked' : ''}></label>
@@ -3245,24 +3256,61 @@ function renderComplianceList() {
         </div>
         ${meta ? `<div style="font-size:12px;color:var(--text3);margin-top:2px;">${escapeHtml(meta)}</div>` : ''}
         ${c.notes ? `<div style="font-size:12px;color:var(--text3);margin-top:2px;">${escapeHtml(c.notes)}</div>` : ''}
+        ${past.length ? `<button type="button" class="btn btn-sm" style="margin-top:6px;" data-compliance-history="${escapeHtml(c.id)}">📜 Past records (${past.length})</button><div class="compliance-item-history" data-history-for="${escapeHtml(c.id)}" style="display:none;margin-top:8px;">${complianceHistoryRowsHtml_(past, false)}</div>` : ''}
       </div>
       ${thumb}
       <div class="compliance-actions">
         <button class="btn btn-sm" data-compliance-text="${escapeHtml(c.id)}">💬 Text</button>
         <button class="btn btn-sm" data-compliance-edit="${escapeHtml(c.id)}">Edit</button>
-        ${COMPLIANCE_REPEAT_LABELS_[c.repeat] ? `<button class="btn btn-sm btn-green" data-compliance-renew="${escapeHtml(c.id)}">✓ Done</button>` : ''}
+        <button class="btn btn-sm btn-green" data-compliance-renew="${escapeHtml(c.id)}">✓ Done</button>
         <button class="btn btn-sm btn-red" data-compliance-remove="${escapeHtml(c.id)}">Remove</button>
       </div>
     </div>`;
   }).join('');
   updateComplianceComposer_(false);
+  renderComplianceHistory_();
+}
+
+// Past cycles of one item (matched by id; for items whose id changed, by who + what).
+function complianceHistoryFor_(c) {
+  return (STATE.complianceHistory || []).filter(h => h.item_id === c.id);
+}
+const COMPLIANCE_HISTORY_REASONS_ = { renewed: 'Renewed', replaced: 'Document replaced' };
+function complianceHistoryRowsHtml_(rows, showWho) {
+  return rows.map(h => {
+    const doc = h.document_url
+      ? `<a href="${escapeHtml(driveViewUrl_(h.document_url))}" target="_blank" rel="noopener">${docThumbImg_(h.document_url, 'receipt-thumb cite-doc-cell', 'Past document')}</a>`
+      : '<div class="receipt-thumb-empty cite-doc-cell" style="font-size:10px;">No doc</div>';
+    return `<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--border);">
+      ${doc}
+      <div style="flex:1;min-width:0;">
+        <div style="font-size:13px;font-weight:600;">${showWho ? escapeHtml(h.subject_name) + ' · ' : ''}${escapeHtml(h.item_type)} — due ${escapeHtml(fmtUsDateStr_(h.due_date))}</div>
+        <div style="font-size:12px;color:var(--text2);">${escapeHtml(COMPLIANCE_HISTORY_REASONS_[h.reason] || h.reason || '')} on ${escapeHtml(fmtUsDateStr_(h.completed_on))}</div>
+        ${h.notes ? `<div style="font-size:12px;color:var(--text3);">${escapeHtml(h.notes)}</div>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+function renderComplianceHistory_() {
+  const box = document.getElementById('compliance-history-list');
+  const rows = STATE.complianceHistory || [];
+  document.querySelector('#compliance-history-box summary').textContent = '📜 Past records — every renewal kept' + (rows.length ? ` (${rows.length})` : '');
+  box.innerHTML = rows.length
+    ? complianceHistoryRowsHtml_(rows, true)
+    : '<div style="font-size:13px;color:var(--text3);">Nothing yet — when you tap ✓ Done on an item, its old due date and document are kept here.</div>';
 }
 
 // One delegated listener for everything inside the list (survives re-renders).
 document.getElementById('compliance-list').addEventListener('click', async (e) => {
-  const btn = e.target.closest('button[data-compliance-text],button[data-compliance-edit],button[data-compliance-renew],button[data-compliance-remove]');
+  const btn = e.target.closest('button[data-compliance-text],button[data-compliance-edit],button[data-compliance-renew],button[data-compliance-remove],button[data-compliance-history]');
   if (!btn) return;
   const items = STATE.complianceItems || [];
+
+  if (btn.dataset.complianceHistory) {
+    const box = [...document.querySelectorAll('.compliance-item-history')].find(x => x.dataset.historyFor === btn.dataset.complianceHistory);
+    if (box) box.style.display = box.style.display === 'none' ? 'block' : 'none';
+    return;
+  }
 
   if (btn.dataset.complianceText) {
     complianceTextSelected_.clear();
@@ -3281,14 +3329,16 @@ document.getElementById('compliance-list').addEventListener('click', async (e) =
     const item = items.find(c => c.id === btn.dataset.complianceRenew);
     if (!item) return;
     const label = `${item.subject_name} ${item.item_type}`;
-    if (!confirm(`Mark ${label} as done (renewed/filed)?\n\nIts due date moves forward (${(COMPLIANCE_REPEAT_LABELS_[item.repeat] || '').toLowerCase()}) and its email reminders start over.`)) return;
+    const repeatsNow = !!COMPLIANCE_REPEAT_LABELS_[item.repeat];
+    const when = repeatsNow ? (COMPLIANCE_REPEAT_LABELS_[item.repeat] || '').toLowerCase() : 'every year';
+    if (!confirm(`Mark ${label} as done (renewed/filed)?\n\n• This cycle's due date${item.document_url ? ' and document are' : ' is'} saved in Past records.\n• The next due date is set (${when})${repeatsNow ? '' : ' — this item will now repeat yearly; use Edit to change that'}.\n• Its email reminders start over, and you can attach the new document with Edit.`)) return;
     btn.disabled = true;
-    const result = await postAction('renewComplianceItem', { id: item.id });
+    const result = await postAction('renewComplianceItem', repeatsNow ? { id: item.id } : { id: item.id, set_repeat: 'yearly' });
     btn.disabled = false;
     const st = document.getElementById('compliance-list-status');
     st.style.display = 'block';
     if (result.success) {
-      st.textContent = `✅ ${label} marked done — next due ${fmtUsDateStr_(result.due_date)}.`;
+      st.textContent = `✅ ${label} marked done — next due ${fmtUsDateStr_(result.due_date)}. Last cycle is saved under Past records.`;
       loadData();
     } else {
       st.textContent = 'Could not renew: ' + (result.error || 'unknown error');
