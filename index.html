@@ -215,6 +215,7 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
 
 <div class="container">
 
+  <div id="render-error-note" style="display:none;margin-bottom:10px;padding:10px 12px;border:1px solid var(--red,#ef4444);border-radius:8px;font-size:13px;color:var(--red,#ef4444);"></div>
   <div class="company-bar"><label for="company-filter">Company</label><select id="company-filter" class="field-input"></select></div>
 
   <div class="tabs">
@@ -1008,21 +1009,32 @@ async function loadData() {
 }
 
 function renderAll_() {
-  populateCompanyFilter_();
-  populateTruckSelects();
-  populateDriverSelects();
-  renderDashboard();
-  renderReports();
-  renderContacts();
-  renderVendorContacts();
-  renderCitations();
-  renderIftaMileageList();
-  renderIftaRatesList();
-  renderTrucksVinList();
-  renderDriversList_();
-  populateComplianceSubjectNames_();
-  renderComplianceList();
-  if (!window._complianceDefaultsInit) { window._complianceDefaultsInit = true; applyComplianceItemDefaults_(); }
+  // Each section is drawn on its own, so a problem with one row of one list can't leave the
+  // rest of the app blank. Anything that fails is named in a note at the top.
+  const failed = [];
+  const step = (label, fn) => { try { fn(); } catch (err) { console.error('Could not draw ' + label, err); failed.push(label + ' (' + (err && err.message ? err.message : err) + ')'); } };
+  step('Company box', populateCompanyFilter_);
+  step('truck lists', populateTruckSelects);
+  step('driver lists', populateDriverSelects);
+  step('Dashboard', renderDashboard);
+  step('Reports', renderReports);
+  step('Contacts', renderContacts);
+  step('Vendor contacts', renderVendorContacts);
+  step('Citations', renderCitations);
+  step('IFTA mileage', renderIftaMileageList);
+  step('IFTA rates', renderIftaRatesList);
+  step('Trucks', renderTrucksVinList);
+  step('Drivers', renderDriversList_);
+  step('Compliance names', populateComplianceSubjectNames_);
+  step('Compliance list', renderComplianceList);
+  step('Compliance defaults', () => { if (!window._complianceDefaultsInit) { window._complianceDefaultsInit = true; applyComplianceItemDefaults_(); } });
+  const note = document.getElementById('render-error-note');
+  if (failed.length) {
+    note.style.display = 'block';
+    note.textContent = '⚠️ Part of the screen could not be drawn: ' + failed.join('; ') + '. Your data is safe in the sheet — send this message to Claude.';
+  } else {
+    note.style.display = 'none';
+  }
 }
 
 // ---- Companies — Earth Angels Express, Star Hall, or any other you type in. A truck or driver
@@ -2403,7 +2415,8 @@ document.getElementById('alert-banner-text-btn').addEventListener('click', () =>
 });
 
 function escapeHtml(s) {
-  return (s || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  // Google Sheets hands back all-digit cells (a permit #, a phone number) as real numbers, not text.
+  return (s == null ? '' : String(s)).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
 // Dollar amounts displayed in the UI get thousands separators (e.g.
