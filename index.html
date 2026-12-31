@@ -3510,7 +3510,12 @@ document.getElementById('renew-save-btn').addEventListener('click', async () => 
   say('Saving renewal…');
   // 1) Archive the old cycle and start the new one (server keeps the old due date + document).
   const r1 = await postAction('renewComplianceItem', hasRepeat ? { id: item.id } : { id: item.id, set_repeat: 'yearly' });
-  if (!r1.success) { say('Could not renew: ' + (r1.error || 'unknown error')); btn.disabled = false; return; }
+  if (!r1.success) {
+    // An older Apps Script doesn't know how to start a repeat on its own, so it answers with the one-time rule.
+    if (!hasRepeat && /set to one-time/i.test(r1.error || '')) say('Your Apps Script is older than this app (it needs v27). Nothing was changed. Deploy the latest Code.gs (Deploy → Manage deployments → pencil → New version), then try again.');
+    else say('Could not renew: ' + (r1.error || 'unknown error'));
+    btn.disabled = false; return;
+  }
   // 2) New document (if any) + exact new date.
   let url = '';
   let uploadMsg = '';
