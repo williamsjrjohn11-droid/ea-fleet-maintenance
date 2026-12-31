@@ -817,6 +817,7 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
         <div id="compliance-text-status" style="font-size:12px;color:var(--green);margin-top:4px;"></div>
       </div>
 
+      <div id="compliance-filter-note" style="display:none;margin-bottom:10px;padding:10px 12px;border:1px solid var(--amber);border-radius:var(--radius-sm,8px);font-size:13px;"></div>
       <div id="compliance-list-status" style="display:none;font-size:13px;color:var(--text2);margin-bottom:10px;"></div>
       <div id="compliance-list"></div>
     </div>
@@ -1059,9 +1060,15 @@ function filterByCompany_(raw, company) {
   if (!company) return raw;
   const trucks = (raw.trucks || []).filter(t => sameName_(truckCompany_(t), company));
   const truckSet = new Set(trucks.map(t => t.truck_number));
+  const truckCoByNumber = {};
+  (raw.trucks || []).forEach(t => { truckCoByNumber[String(t.truck_number || '').trim().toUpperCase()] = truckCompany_(t); });
   const byTruck = (r) => truckSet.has(r.truck_number);
   const complianceInCompany = (c) => {
-    if (c.subject_type === 'truck') return truckSet.has(String(c.subject_name || '').trim().toUpperCase());
+    if (c.subject_type === 'truck') {
+      // A truck/trailer that isn't in the Trucks list (or is spelled in a different case) counts as the default company, so it never vanishes.
+      const co = truckCoByNumber[String(c.subject_name || '').trim().toUpperCase()] || DEFAULT_COMPANY_;
+      return sameName_(co, company);
+    }
     if (c.subject_type === 'driver') return sameName_(driverCompany_(c.subject_name, raw), company);
     if (c.subject_type === 'company') return sameName_(c.subject_name, company);
     return true;
@@ -1102,12 +1109,13 @@ function populateCompanyFilter_() {
   sel.innerHTML = '<option value="">All companies</option>' + names.map(n => `<option value="${escapeHtml(n)}">${escapeHtml(n)}</option>`).join('');
   sel.value = companyFilter_;
 }
-document.getElementById('company-filter').addEventListener('change', (e) => {
-  companyFilter_ = e.target.value;
+function setCompanyFilter_(value) {
+  companyFilter_ = value || '';
   try { localStorage.setItem('ea_company_filter', companyFilter_); } catch (err) { /* ignore */ }
   applyCompanyFilter_();
   renderAll_();
-});
+}
+document.getElementById('company-filter').addEventListener('change', (e) => setCompanyFilter_(e.target.value));
 
 // <select> of companies for a truck or driver, with "＋ Add new company…" at the end.
 function companySelectHtml_(selected, attrs) {
@@ -3227,8 +3235,21 @@ function renderComplianceList() {
   // Forget ticks for items that no longer exist.
   [...complianceTextSelected_].forEach(id => { if (!items.some(c => c.id === id)) complianceTextSelected_.delete(id); });
 
+  // Say so whenever the Company box at the top is hiding some items, so nothing looks "lost".
+  const allItems = (RAW || STATE).complianceItems || [];
+  const hiddenCount = allItems.length - items.length;
+  const note = document.getElementById('compliance-filter-note');
+  if (companyFilter_ && hiddenCount > 0) {
+    note.style.display = 'block';
+    note.innerHTML = `Showing ${items.length} of ${allItems.length} items — the Company box at the top is set to <strong>${escapeHtml(companyFilter_)}</strong>, so ${hiddenCount} item${hiddenCount === 1 ? ' is' : 's are'} hidden. <button type="button" class="btn btn-sm" id="compliance-show-all-btn" style="margin-left:6px;">Show all companies</button>`;
+    document.getElementById('compliance-show-all-btn').addEventListener('click', () => setCompanyFilter_(''));
+  } else {
+    note.style.display = 'none';
+  }
+
   document.getElementById('compliance-select-bar').style.display = items.length ? 'flex' : 'none';
   if (!items.length) {
+    if (hiddenCount > 0) { list.innerHTML = ''; updateComplianceComposer_(false); return; }
     list.innerHTML = '<div style="font-size:13px;color:var(--text3);">No compliance items tracked yet — add a driver\'s CDL/medical card or a truck\'s registration/insurance above.</div>';
     updateComplianceComposer_(false);
     return;
