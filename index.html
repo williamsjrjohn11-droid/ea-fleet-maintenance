@@ -181,7 +181,14 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
 .dot.red{background:var(--red);}.dot.amber{background:var(--amber);}.dot.green{background:var(--green);}
 .truck-card-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;}
 .truck-num{font-family:'Barlow Condensed',sans-serif;font-size:20px;font-weight:700;}
-#alert-banner{display:none;background:var(--amber-dim);border-bottom:2px solid var(--amber);padding:10px 20px;position:sticky;top:58px;z-index:99;}
+#alert-banner{display:none;background:var(--amber-dim);border-bottom:2px solid var(--amber);padding:10px 20px;position:relative;z-index:5;}
+.alert-more-btn{background:none;border:none;color:var(--text2);font-size:12px;font-weight:600;cursor:pointer;text-decoration:underline;padding:2px 0;text-align:left;}
+.alert-set-wrap{position:relative;margin-left:auto;}
+#alert-settings-panel{display:none;position:absolute;right:0;top:calc(100% + 6px);z-index:150;width:300px;max-width:88vw;background:var(--surface);border:1px solid var(--border2);border-radius:var(--radius);padding:14px;box-shadow:0 8px 24px rgba(0,0,0,.45);}
+#alert-settings-panel.open{display:block;}
+#alert-settings-panel label.alert-opt{display:flex;align-items:center;gap:8px;font-size:13px;margin:6px 0;cursor:pointer;}
+#alert-settings-panel .field-label{margin-top:10px;}
+.renew-old{font-size:13px;color:var(--text2);background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:14px;}
 #alert-banner.show{display:block;}
 #alert-banner.urgent{background:var(--red-dim);border-bottom-color:var(--red);animation:pulse-banner 1.6s infinite;}
 @keyframes pulse-banner{0%,100%{box-shadow:0 0 0 0 rgba(240,82,79,0.35);}50%{box-shadow:0 0 16px 3px rgba(240,82,79,0.4);}}
@@ -216,7 +223,23 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
 <div class="container">
 
   <div id="render-error-note" style="display:none;margin-bottom:10px;padding:10px 12px;border:1px solid var(--red,#ef4444);border-radius:8px;font-size:13px;color:var(--red,#ef4444);"></div>
-  <div class="company-bar"><label for="company-filter">Company</label><select id="company-filter" class="field-input"></select></div>
+  <div class="company-bar"><label for="company-filter">Company</label><select id="company-filter" class="field-input"></select>
+    <div class="alert-set-wrap">
+      <button type="button" class="btn btn-sm" id="alert-settings-btn" aria-expanded="false">🔔 Alert settings</button>
+      <div id="alert-settings-panel">
+        <label class="field-label" style="margin-top:0;">Show in the top alert bar</label>
+        <label class="alert-opt"><input type="radio" name="alert-window" value="overdue"> Overdue only</label>
+        <label class="alert-opt"><input type="radio" name="alert-window" value="7"> Overdue + due within 7 days</label>
+        <label class="alert-opt"><input type="radio" name="alert-window" value="14"> Overdue + due within 14 days</label>
+        <label class="alert-opt"><input type="radio" name="alert-window" value="all"> Everything flagged (30 days)</label>
+        <label class="field-label">Include</label>
+        <label class="alert-opt"><input type="checkbox" data-alert-cat="maint"> Truck maintenance</label>
+        <label class="alert-opt"><input type="checkbox" data-alert-cat="truck"> Truck paperwork (registration, inspection…)</label>
+        <label class="alert-opt"><input type="checkbox" data-alert-cat="driver"> Driver items (CDL, med card…)</label>
+        <label class="alert-opt"><input type="checkbox" data-alert-cat="company"> Company filings (UCR, IRP, insurance…)</label>
+        <div style="font-size:11px;color:var(--text3);margin-top:10px;">This only changes the bar at the top. The Dashboard and Compliance tab still show everything, and email reminders are not affected.</div>
+      </div>
+    </div></div>
 
   <div class="tabs">
     <button class="tab active" data-panel="panel-fuel">Log Fuel</button>
@@ -446,6 +469,28 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
        maintenance invoice, and citation photo for that one truck, newest
        first, so nothing you've scanned in is ever just sitting unseen in
        the Sheet. -->
+  <div id="renew-modal" class="modal-overlay">
+    <div class="modal-box" style="max-width:520px;">
+      <div class="modal-head">
+        <div class="card-title" id="renew-title" style="margin-bottom:0;">Renew</div>
+        <button class="modal-close-btn" id="renew-close-btn" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="renew-old" id="renew-old"></div>
+        <div class="field-group">
+          <label class="field-label" for="renew-date">New due / expiration date</label>
+          <input type="date" id="renew-date" class="field-input">
+        </div>
+        <div class="field-group" style="margin-top:12px;">
+          <label class="field-label" for="renew-file">New document (photo or PDF) — optional</label>
+          <input type="file" id="renew-file" class="field-input" accept="image/*,application/pdf">
+        </div>
+        <div id="renew-status" style="display:none;font-size:13px;color:var(--text2);margin:12px 0 0;"></div>
+        <button class="btn btn-green btn-full" id="renew-save-btn" style="margin-top:14px;">Save renewal</button>
+      </div>
+    </div>
+  </div>
+
   <div id="truck-detail-modal" class="modal-overlay">
     <div class="modal-box">
       <div class="modal-head">
@@ -826,14 +871,14 @@ textarea:focus,input:focus{outline:none;border-color:var(--accent);}
     <div class="card">
       <details id="compliance-history-box">
         <summary class="card-title" style="cursor:pointer;margin-bottom:0;">📜 Past records — every renewal kept</summary>
-        <p style="font-size:12px;color:var(--text3);margin:10px 0;">Each time you tap ✓ Done, last cycle's due date and document are saved here. Nothing in this list is ever deleted, even if you remove the item.</p>
+        <p style="font-size:12px;color:var(--text3);margin:10px 0;">Each time you tap 🔄 Renew, last cycle's due date and document are saved here. Nothing in this list is ever deleted, even if you remove the item.</p>
         <div id="compliance-history-list"></div>
       </details>
     </div>
 
     <div class="card">
       <div class="card-title">Email Reminders</div>
-      <p class="compliance-note">Every morning the app checks your compliance items and emails a reminder when something is <strong>30, 15 and 5 days</strong> from its due date (and once if it is already past due). It's one email per day, listing everything that needs attention — nothing is ever sent twice for the same due date. Tap <strong>✓ Done</strong> on a repeating item after you renew or file it (or change its date) and it moves to the next due date with its reminders starting over.</p>
+      <p class="compliance-note">Every morning the app checks your compliance items and emails a reminder when something is <strong>30, 15 and 5 days</strong> from its due date (and once if it is already past due). It's one email per day, listing everything that needs attention — nothing is ever sent twice for the same due date. Tap <strong>🔄 Renew</strong> after you renew or file an item: enter the new due date, attach the new document, and the old record stays on file under Past records.</p>
       <div class="field-group">
         <label class="field-label" for="compliance-email-input">Send reminders to</label>
         <input type="text" id="compliance-email-input" class="field-input" placeholder="name@example.com (separate several with commas)" autocomplete="email" inputmode="email">
@@ -2323,22 +2368,50 @@ document.getElementById('drivers-list').addEventListener('change', async (e) => 
 });
 
 // ---- Alert banner — pulsing bar across the top when anything is due soon or overdue ----
+// What shows is the person's choice (saved on this device): how far ahead, and which kinds of items.
+const ALERT_PREF_KEY_ = 'ea_alert_prefs';
+const ALERT_PREF_DEFAULT_ = { window: 'all', cats: { maint: true, truck: true, driver: true, company: true } };
+const ALERT_COLLAPSED_COUNT_ = 4;
+function loadAlertPrefs_() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(ALERT_PREF_KEY_) || 'null');
+    if (raw && typeof raw === 'object') {
+      return { window: ['overdue', '7', '14', 'all'].indexOf(raw.window) !== -1 ? raw.window : 'all', cats: Object.assign({}, ALERT_PREF_DEFAULT_.cats, raw.cats || {}) };
+    }
+  } catch (e) { /* storage blocked — use defaults */ }
+  return JSON.parse(JSON.stringify(ALERT_PREF_DEFAULT_));
+}
+function saveAlertPrefs_(p) { try { localStorage.setItem(ALERT_PREF_KEY_, JSON.stringify(p)); } catch (e) { /* ignore */ } }
+function alertWithinWindow_(status, days, win) {
+  if (status === 'red') return true;                 // overdue always passes
+  if (win === 'overdue') return false;
+  if (win === 'all' || days == null) return true;    // mile-based items have no day count
+  return days <= Number(win);
+}
 function renderAlertBanner(dash) {
+  window._lastAlertDash = dash;
+  const prefs = loadAlertPrefs_();
   const items = [];
-  dash.forEach(t => {
-    t.upcoming_maintenance.forEach(m => {
-      if (m.status !== 'red' && m.status !== 'amber') return;
-      let when = '';
-      if (m.days_remaining != null) {
-        when = m.days_remaining <= 0 ? `${Math.abs(m.days_remaining)}d overdue` : `due in ${m.days_remaining}d`;
-      } else if (m.miles_remaining != null) {
-        when = m.miles_remaining <= 0 ? `${Math.abs(Math.round(m.miles_remaining))} mi overdue` : `due in ${Math.round(m.miles_remaining)} mi`;
-      }
-      items.push({ urgent: m.status === 'red', text: `${t.truck_number}: ${m.service_type} — ${when}` });
+  if (prefs.cats.maint) {
+    dash.forEach(t => {
+      t.upcoming_maintenance.forEach(m => {
+        if (m.status !== 'red' && m.status !== 'amber') return;
+        if (!alertWithinWindow_(m.status, m.days_remaining, prefs.window)) return;
+        let when = '';
+        if (m.days_remaining != null) {
+          when = m.days_remaining <= 0 ? `${Math.abs(m.days_remaining)}d overdue` : `due in ${m.days_remaining}d`;
+        } else if (m.miles_remaining != null) {
+          when = m.miles_remaining <= 0 ? `${Math.abs(Math.round(m.miles_remaining))} mi overdue` : `due in ${Math.round(m.miles_remaining)} mi`;
+        }
+        items.push({ urgent: m.status === 'red', text: `${t.truck_number}: ${m.service_type} — ${when}` });
+      });
     });
-  });
+  }
   (STATE.complianceItems || []).forEach(c => {
     if (c.status !== 'red' && c.status !== 'amber') return;
+    const cat = ['driver', 'company'].indexOf(c.subject_type) !== -1 ? c.subject_type : 'truck';
+    if (!prefs.cats[cat]) return;
+    if (!alertWithinWindow_(c.status, c.days_remaining, prefs.window)) return;
     const when = c.days_remaining <= 0 ? `${Math.abs(c.days_remaining)}d overdue` : `due in ${c.days_remaining}d`;
     items.push({ urgent: c.status === 'red', text: `${c.subject_name}: ${c.item_type} — ${when}` });
   });
@@ -2347,6 +2420,7 @@ function renderAlertBanner(dash) {
   const banner = document.getElementById('alert-banner');
   if (!items.length) {
     banner.classList.remove('show', 'urgent');
+    window._currentAlertItems = [];
     return;
   }
 
@@ -2361,14 +2435,56 @@ function renderAlertBanner(dash) {
 
   banner.classList.add('show');
   banner.classList.toggle('urgent', items.some(i => i.urgent));
-  document.getElementById('alert-banner-list').innerHTML = items.map(i =>
-    `<div class="alert-banner-item ${i.urgent ? 'urgent' : ''}">${i.urgent ? '🔴' : '🟡'} ${i.text}</div>`
+  const expanded = !!window._alertBannerExpanded;
+  const shown = expanded ? items : items.slice(0, ALERT_COLLAPSED_COUNT_);
+  const overdueN = items.filter(i => i.urgent).length;
+  const soonN = items.length - overdueN;
+  let html = shown.map(i =>
+    `<div class="alert-banner-item ${i.urgent ? 'urgent' : ''}">${i.urgent ? '🔴' : '🟡'} ${escapeHtml(i.text)}</div>`
   ).join('');
+  if (items.length > ALERT_COLLAPSED_COUNT_) {
+    html += `<button type="button" class="alert-more-btn" id="alert-more-btn">${expanded ? 'Show fewer' : `Show all ${items.length} (${overdueN} overdue, ${soonN} due soon)`}</button>`;
+  }
+  document.getElementById('alert-banner-list').innerHTML = html;
 
   window._currentAlertItems = items;
   window._currentAlertItemsKey = itemsKey;
   document.getElementById('alert-banner-text-wrap').style.display = 'block';
 }
+document.getElementById('alert-banner-list').addEventListener('click', (e) => {
+  if (!e.target.closest('#alert-more-btn')) return;
+  window._alertBannerExpanded = !window._alertBannerExpanded;
+  renderAlertBanner(window._lastAlertDash || []);
+});
+
+// Alert settings panel
+function syncAlertSettingsUi_() {
+  const prefs = loadAlertPrefs_();
+  document.querySelectorAll('input[name="alert-window"]').forEach(r => { r.checked = r.value === prefs.window; });
+  document.querySelectorAll('input[data-alert-cat]').forEach(c => { c.checked = !!prefs.cats[c.dataset.alertCat]; });
+}
+document.getElementById('alert-settings-btn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  const panel = document.getElementById('alert-settings-panel');
+  const open = !panel.classList.contains('open');
+  if (open) syncAlertSettingsUi_();
+  panel.classList.toggle('open', open);
+  document.getElementById('alert-settings-btn').setAttribute('aria-expanded', open ? 'true' : 'false');
+});
+document.getElementById('alert-settings-panel').addEventListener('click', (e) => e.stopPropagation());
+document.addEventListener('click', () => {
+  document.getElementById('alert-settings-panel').classList.remove('open');
+  document.getElementById('alert-settings-btn').setAttribute('aria-expanded', 'false');
+});
+document.getElementById('alert-settings-panel').addEventListener('change', () => {
+  const prefs = { window: 'all', cats: {} };
+  const w = document.querySelector('input[name="alert-window"]:checked');
+  if (w) prefs.window = w.value;
+  document.querySelectorAll('input[data-alert-cat]').forEach(c => { prefs.cats[c.dataset.alertCat] = c.checked; });
+  saveAlertPrefs_(prefs);
+  window._alertBannerDismissedKey = null; // a changed setting should show the bar again
+  renderAlertBanner(window._lastAlertDash || []);
+});
 
 document.getElementById('alert-banner-close').addEventListener('click', () => {
   window._alertBannerDismissedKey = window._currentAlertItemsKey;
@@ -3296,7 +3412,7 @@ function renderComplianceList() {
       <div class="compliance-actions">
         <button class="btn btn-sm" data-compliance-text="${escapeHtml(c.id)}">💬 Text</button>
         <button class="btn btn-sm" data-compliance-edit="${escapeHtml(c.id)}">Edit</button>
-        <button class="btn btn-sm btn-green" data-compliance-renew="${escapeHtml(c.id)}">✓ Done</button>
+        <button class="btn btn-sm btn-green" data-compliance-renew="${escapeHtml(c.id)}">🔄 Renew</button>
         <button class="btn btn-sm btn-red" data-compliance-remove="${escapeHtml(c.id)}">Remove</button>
       </div>
     </div>`;
@@ -3331,8 +3447,100 @@ function renderComplianceHistory_() {
   document.querySelector('#compliance-history-box summary').textContent = '📜 Past records — every renewal kept' + (rows.length ? ` (${rows.length})` : '');
   box.innerHTML = rows.length
     ? complianceHistoryRowsHtml_(rows, true)
-    : '<div style="font-size:13px;color:var(--text3);">Nothing yet — when you tap ✓ Done on an item, its old due date and document are kept here.</div>';
+    : '<div style="font-size:13px;color:var(--text3);">Nothing yet — when you tap 🔄 Renew on an item, its old due date and document are kept here.</div>';
 }
+
+// ---- Renew — one step: new due date + new document, old cycle kept under Past records ----
+const COMPLIANCE_REPEAT_MONTHS_CLIENT_ = { monthly: 1, quarterly: 3, semiannual: 6, yearly: 12, biennial: 24 };
+let renewingItem_ = null;
+function addMonthsClient_(str, months) {
+  const p = String(str || '').split('-').map(Number);
+  if (p.length !== 3 || !p[0]) return '';
+  const total = p[0] * 12 + (p[1] - 1) + months;
+  const y = Math.floor(total / 12), m = total % 12;
+  const dim = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  const d = Math.min(p[2], dim);
+  return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+function todayLocalStr_() {
+  const n = new Date();
+  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
+}
+function openRenewModal_(item) {
+  renewingItem_ = item;
+  const months = COMPLIANCE_REPEAT_MONTHS_CLIENT_[item.repeat] || 12;
+  let next = addMonthsClient_(item.due_date, months), guard = 0;
+  const today = todayLocalStr_();
+  while (next && next < today && guard++ < 600) next = addMonthsClient_(next, months);
+  document.getElementById('renew-title').textContent = `Renew ${item.subject_name} · ${item.item_type}`;
+  document.getElementById('renew-old').innerHTML =
+    `Current record: due <strong>${escapeHtml(fmtUsDateStr_(item.due_date))}</strong>${item.document_url ? ' with its document' : ' (no document attached)'}.<br>` +
+    `When you save, this is kept under <strong>Past records</strong> — nothing is deleted.` +
+    (COMPLIANCE_REPEAT_LABELS_[item.repeat] ? '' : '<br>This item will repeat every year from now on (you can change that with Edit).');
+  document.getElementById('renew-date').value = next;
+  document.getElementById('renew-file').value = '';
+  const st = document.getElementById('renew-status');
+  st.style.display = 'none'; st.textContent = '';
+  document.getElementById('renew-save-btn').disabled = false;
+  document.getElementById('renew-modal').classList.add('open');
+}
+function closeRenewModal_() {
+  document.getElementById('renew-modal').classList.remove('open');
+  renewingItem_ = null;
+}
+document.getElementById('renew-close-btn').addEventListener('click', closeRenewModal_);
+document.getElementById('renew-modal').addEventListener('click', (e) => { if (e.target.id === 'renew-modal') closeRenewModal_(); });
+document.getElementById('renew-save-btn').addEventListener('click', async () => {
+  const item = renewingItem_;
+  if (!item) return;
+  const newDate = document.getElementById('renew-date').value;
+  const st = document.getElementById('renew-status');
+  const btn = document.getElementById('renew-save-btn');
+  const say = t => { st.style.display = 'block'; st.textContent = t; };
+  if (!newDate) { say('Pick the new due / expiration date first.'); return; }
+  btn.disabled = true;
+  const label = `${item.subject_name} ${item.item_type}`;
+  const hasRepeat = !!COMPLIANCE_REPEAT_LABELS_[item.repeat];
+  say('Saving renewal…');
+  // 1) Archive the old cycle and start the new one (server keeps the old due date + document).
+  const r1 = await postAction('renewComplianceItem', hasRepeat ? { id: item.id } : { id: item.id, set_repeat: 'yearly' });
+  if (!r1.success) { say('Could not renew: ' + (r1.error || 'unknown error')); btn.disabled = false; return; }
+  // 2) New document (if any) + exact new date.
+  let url = '';
+  let uploadMsg = '';
+  const file = document.getElementById('renew-file').files && document.getElementById('renew-file').files[0];
+  if (file) {
+    say('Uploading the new document…');
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const rd = new FileReader(); rd.onload = () => resolve(rd.result); rd.onerror = reject; rd.readAsDataURL(file);
+      });
+      const finalUrl = file.type !== 'application/pdf' ? await compressImageDataUrl(dataUrl, 1600, 0.85) : dataUrl;
+      const up = await postAction('uploadPhoto', { base64: finalUrl, filename: file.name || `${item.subject_name}-${item.item_type}.jpg` });
+      if (up.success) url = up.url; else uploadMsg = 'The new document could not be uploaded (' + (up.error || 'unknown error') + ').';
+    } catch (err) { uploadMsg = 'The new document could not be uploaded.'; }
+  }
+  let finalDate = r1.due_date;
+  let saveMsg = '';
+  if (newDate !== r1.due_date || url) {
+    const r2 = await postAction('saveComplianceItem', {
+      id: item.id, subject_type: item.subject_type, subject_name: item.subject_name, item_type: item.item_type,
+      due_date: newDate, repeat: r1.repeat || item.repeat || (hasRepeat ? '' : 'yearly'), reminder_plan: item.reminder_plan || '',
+      notes: item.notes == null ? '' : String(item.notes), document_url: url
+    });
+    if (r2.success) finalDate = newDate;
+    else saveMsg = 'The new date/document could not be saved (' + (r2.error || 'unknown error') + ').';
+  }
+  btn.disabled = false;
+  closeRenewModal_();
+  const ls = document.getElementById('compliance-list-status');
+  ls.style.display = 'block';
+  const problems = [uploadMsg, saveMsg].filter(Boolean).join(' ');
+  ls.textContent = problems
+    ? `⚠️ ${label} was renewed (next due ${fmtUsDateStr_(finalDate)}) and the old record is saved under Past records. ${problems} Tap Edit on it to finish.`
+    : `✅ ${label} renewed — next due ${fmtUsDateStr_(finalDate)}${url ? ', new document attached' : ''}. The old record is saved under Past records.`;
+  loadData();
+});
 
 // One delegated listener for everything inside the list (survives re-renders).
 document.getElementById('compliance-list').addEventListener('click', async (e) => {
@@ -3362,21 +3570,7 @@ document.getElementById('compliance-list').addEventListener('click', async (e) =
   if (btn.dataset.complianceRenew) {
     const item = items.find(c => c.id === btn.dataset.complianceRenew);
     if (!item) return;
-    const label = `${item.subject_name} ${item.item_type}`;
-    const repeatsNow = !!COMPLIANCE_REPEAT_LABELS_[item.repeat];
-    const when = repeatsNow ? (COMPLIANCE_REPEAT_LABELS_[item.repeat] || '').toLowerCase() : 'every year';
-    if (!confirm(`Mark ${label} as done (renewed/filed)?\n\n• This cycle's due date${item.document_url ? ' and document are' : ' is'} saved in Past records.\n• The next due date is set (${when})${repeatsNow ? '' : ' — this item will now repeat yearly; use Edit to change that'}.\n• Its email reminders start over, and you can attach the new document with Edit.`)) return;
-    btn.disabled = true;
-    const result = await postAction('renewComplianceItem', repeatsNow ? { id: item.id } : { id: item.id, set_repeat: 'yearly' });
-    btn.disabled = false;
-    const st = document.getElementById('compliance-list-status');
-    st.style.display = 'block';
-    if (result.success) {
-      st.textContent = `✅ ${label} marked done — next due ${fmtUsDateStr_(result.due_date)}. Last cycle is saved under Past records.`;
-      loadData();
-    } else {
-      st.textContent = 'Could not renew: ' + (result.error || 'unknown error');
-    }
+    openRenewModal_(item);
     return;
   }
   if (btn.dataset.complianceRemove) {
